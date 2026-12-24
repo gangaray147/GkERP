@@ -1,0 +1,1281 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#1e3a8a" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <title>GkERP - GST, E-Invoice, EWB, Reminders & Audit</title>
+  <link rel="manifest" href="/manifest.json" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
+  <style>
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body { font-family: system-ui, -apple-system, sans-serif; }
+    @page { size: A4 portrait; margin: 10mm; }
+    @media print {
+      html, body { display: block !important; width: 100% !important; height: auto !important; margin: 0 !important; padding: 0 !important; background: #fff !important; overflow: visible !important; }
+      .no-print { display: none !important; }
+      .print-only { display: block !important; position: static !important; width: 100% !important; margin: 0 !important; padding: 0 !important; }
+      .invoice-sheet { width: 100% !important; max-width: none !important; border: none !important; border-radius: 0 !important; padding: 0 !important; margin: 0 !important; box-shadow: none !important; }
+    }
+    .print-only { display: none; }
+    .tab-content { display: none; animation: fadeIn 0.15s ease-in-out; }
+    .tab-content.active { display: block; }
+    @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+    .safe-bottom { padding-bottom: env(safe-area-inset-bottom, 0px); }
+  </style>
+</head>
+<body class="bg-slate-100 text-slate-800 h-screen overflow-hidden flex flex-col md:flex-row">
+
+  <!-- LOGIN OVERLAY -->
+  <div id="loginOverlay" class="no-print fixed inset-0 bg-slate-900/95 z-[100] flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl w-full max-w-sm p-6 space-y-3">
+      <div class="text-center">
+        <div class="w-12 h-12 rounded-xl bg-blue-600 text-white flex items-center justify-center text-xl mx-auto mb-2 shadow"><i class="fa-solid fa-layer-group"></i></div>
+        <h2 class="font-bold text-lg text-slate-900" id="loginAppTitle">GkERP Login</h2>
+        <p class="text-xs text-slate-500">GST, E-Invoice, E-Way Bill &amp; Cloud Sync</p>
+      </div>
+      <div class="space-y-2 text-xs">
+        <div><label class="font-medium block mb-1">Email</label><input id="loginEmail" type="email" value="admin@gkerp.in" class="w-full border rounded-lg px-3 py-2 outline-none focus:border-blue-600" /></div>
+        <div><label class="font-medium block mb-1">Password</label><input id="loginPass" type="password" value="admin" class="w-full border rounded-lg px-3 py-2 outline-none focus:border-blue-600" onkeydown="if(event.key==='Enter') loginWithCredentials()" /></div>
+        <div class="flex justify-between items-center text-[11px]">
+          <button type="button" onclick="openSetupWizard()" class="text-indigo-600 hover:underline font-medium"><i class="fa-solid fa-wand-magic-sparkles"></i> New Client Setup</button>
+          <button type="button" onclick="openForgotPasswordModal()" class="text-blue-600 hover:underline font-medium">Forgot Password?</button>
+        </div>
+        <button type="button" onclick="loginWithCredentials()" class="w-full bg-blue-600 hover:bg-blue-700 text-white py-2.5 rounded-lg font-semibold">Login with Email</button>
+        <button type="button" onclick="quickDemoLogin()" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white py-2 rounded-lg font-semibold"><i class="fa-solid fa-bolt mr-1"></i> 1-Click Quick Demo (Admin)</button>
+      </div>
+      <div class="relative flex py-1 items-center"><div class="flex-grow border-t border-slate-200"></div><span class="mx-3 text-[11px] text-slate-400">OR</span><div class="flex-grow border-t border-slate-200"></div></div>
+      <button type="button" onclick="connectGoogleAccount(true)" class="w-full border border-slate-300 hover:bg-slate-50 text-slate-700 py-2.5 rounded-lg text-xs font-semibold flex items-center justify-center gap-2">
+        <img src="https://www.gstatic.com/firebasejs/ui/2.0.0/images/auth/google.svg" class="w-4 h-4" alt="G" /> Login &amp; Sync Own Google Drive
+      </button>
+      <div class="flex justify-between text-[10px] text-slate-400 pt-1">
+        <span>Demo: admin@gkerp.in / admin</span>
+        <button type="button" onclick="resetDemoDatabase()" class="hover:text-rose-600 underline">Reset DB</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Sidebar -->
+  <aside id="sidebar" class="no-print hidden md:flex flex-col w-64 bg-slate-900 text-slate-200 h-full shrink-0 shadow-xl z-30">
+    <div class="p-4 border-b border-slate-800 flex items-center gap-3">
+      <div class="w-10 h-10 rounded-xl bg-blue-600 flex items-center justify-center text-white font-bold text-lg shadow"><i class="fa-solid fa-layer-group"></i></div>
+      <div><h1 class="font-bold text-white leading-tight" id="sidebarCompanyName">GkERP</h1><p class="text-[11px] text-slate-400" id="sidebarUserLabel">GST &amp; Audit Suite</p></div>
+    </div>
+    <nav class="flex-1 overflow-y-auto p-3 space-y-1 text-sm" id="desktopNav"></nav>
+    <div class="p-3 border-t border-slate-800 text-xs text-slate-400 flex items-center justify-between">
+      <span><i class="fa-solid fa-circle text-emerald-400 text-[8px] mr-1"></i> GkERP PWA</span>
+      <button onclick="exportBackup()" title="Quick JSON Backup" class="hover:text-white"><i class="fa-solid fa-download"></i></button>
+    </div>
+  </aside>
+
+  <!-- Workspace -->
+  <div class="flex-1 flex flex-col h-full overflow-hidden">
+    <header class="no-print bg-white border-b border-slate-200 px-3 md:px-4 py-3 flex items-center justify-between gap-2 shrink-0 shadow-sm z-20">
+      <div class="flex items-center gap-3">
+        <button onclick="toggleMobileDrawer()" class="md:hidden text-slate-600 text-xl p-1"><i class="fa-solid fa-bars"></i></button>
+        <div><h2 id="pageTitle" class="font-bold text-slate-800 text-base md:text-lg leading-tight">Dashboard</h2><p class="text-[11px] text-slate-500 hidden sm:block" id="headerGSTIN">GSTIN:</p></div>
+      </div>
+      <div class="flex-1 max-w-md hidden sm:flex items-center bg-slate-100 rounded-lg px-3 py-1.5 border border-slate-200 focus-within:border-blue-500 focus-within:bg-white">
+        <i class="fa-solid fa-magnifying-glass text-slate-400 mr-2 text-sm"></i>
+        <input id="globalSearch" type="text" placeholder="Search invoices, IRN, EWB, products, parties..." class="bg-transparent w-full text-sm outline-none" oninput="handleGlobalSearch(this.value)" />
+        <button onclick="clearGlobalSearch()" id="clearSearchBtn" class="hidden text-slate-400 hover:text-slate-600 text-xs ml-1"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <div class="flex items-center gap-1.5">
+        <button onclick="openOutstandingModal()" id="headerDuesBtn" class="flex items-center gap-1 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold">
+          <i class="fa-solid fa-bell"></i> <span>Dues (0)</span>
+        </button>
+        <button onclick="handleHeaderSync()" id="headerSyncPill" class="flex items-center gap-1 bg-slate-100 hover:bg-slate-200 text-slate-700 px-2.5 py-1.5 rounded-lg text-[11px] font-medium"><i class="fa-solid fa-rotate text-slate-500"></i> <span class="hidden sm:inline">Sync Drive</span></button>
+        <button onclick="openCameraScanner('global')" class="bg-indigo-50 text-indigo-700 px-2.5 py-1.5 rounded-lg text-xs font-medium border border-indigo-200"><i class="fa-solid fa-barcode"></i></button>
+        <button onclick="openDocBuilder('sale', 'Invoice')" class="bg-blue-600 hover:bg-blue-700 text-white px-3 py-1.5 rounded-lg text-xs font-medium shadow-sm"><i class="fa-solid fa-plus"></i> <span class="hidden sm:inline">New Bill</span></button>
+      </div>
+    </header>
+
+    <main class="no-print flex-1 overflow-y-auto p-3 md:p-5 pb-24 md:pb-6" id="mainScroll">
+      <div class="sm:hidden mb-3 flex items-center bg-white rounded-lg px-3 py-2 border border-slate-200 shadow-sm">
+        <i class="fa-solid fa-magnifying-glass text-slate-400 mr-2 text-sm"></i>
+        <input id="mobileGlobalSearch" type="text" placeholder="Search across GkERP..." class="bg-transparent w-full text-sm outline-none" oninput="handleGlobalSearch(this.value)" />
+      </div>
+
+      <!-- 1. DASHBOARD -->
+      <section id="tab-dashboard" class="tab-content active space-y-4">
+        <div class="grid grid-cols-2 lg:grid-cols-5 gap-3">
+          <div class="bg-white p-4 rounded-xl border shadow-sm"><div class="flex justify-between text-slate-500 text-xs mb-1"><span>Total Sales</span><i class="fa-solid fa-arrow-trend-up text-emerald-500"></i></div><div class="text-xl font-bold" id="dashSales">₹0</div><div class="text-[11px] text-emerald-600 mt-1" id="dashSalesCount">0 docs</div></div>
+          <div class="bg-white p-4 rounded-xl border shadow-sm"><div class="flex justify-between text-slate-500 text-xs mb-1"><span>Total Purchase</span><i class="fa-solid fa-cart-shopping text-blue-500"></i></div><div class="text-xl font-bold" id="dashPurchase">₹0</div><div class="text-[11px] text-blue-600 mt-1" id="dashPurchaseCount">0 bills</div></div>
+          <div class="bg-white p-4 rounded-xl border shadow-sm"><div class="flex justify-between text-slate-500 text-xs mb-1"><span>Net Profit</span><i class="fa-solid fa-sack-dollar text-indigo-500"></i></div><div class="text-xl font-bold text-indigo-700" id="dashProfit">₹0</div><div class="text-[11px] text-slate-500 mt-1">After expenses</div></div>
+          <div class="bg-white p-4 rounded-xl border shadow-sm cursor-pointer hover:border-rose-300" onclick="openOutstandingModal()"><div class="flex justify-between text-slate-500 text-xs mb-1"><span>Customer Dues</span><i class="fa-solid fa-bell text-rose-500"></i></div><div class="text-xl font-bold text-rose-600" id="dashReceivable">₹0</div><div class="text-[11px] text-rose-600 mt-1 font-medium" id="dashDueCount">Click to notify</div></div>
+          <div class="bg-white p-4 rounded-xl border shadow-sm col-span-2 lg:col-span-1"><div class="flex justify-between text-slate-500 text-xs mb-1"><span>Stock Value</span><i class="fa-solid fa-boxes-stacked text-amber-500"></i></div><div class="text-xl font-bold" id="dashStockVal">₹0</div><div class="text-[11px] text-amber-600 mt-1" id="dashLowStock">0 alerts</div></div>
+        </div>
+        <div class="grid lg:grid-cols-3 gap-4">
+          <div class="lg:col-span-2 bg-white rounded-xl border shadow-sm overflow-hidden">
+            <div class="px-4 py-3 border-b flex justify-between items-center"><h3 class="font-semibold text-sm">Recent Transactions <span id="dashSearchBadge" class="hidden ml-2 text-[10px] bg-blue-100 text-blue-700 px-2 py-0.5 rounded-full">Filtered</span></h3><button onclick="switchTab('sales')" class="text-xs text-blue-600 font-medium">View All</button></div>
+            <div class="overflow-x-auto"><table class="w-full text-left text-xs"><thead class="bg-slate-50 text-slate-500 uppercase"><tr><th class="px-4 py-2.5">Doc #</th><th class="px-4 py-2.5">Type</th><th class="px-4 py-2.5">Party</th><th class="px-4 py-2.5">Date</th><th class="px-4 py-2.5 text-right">Amount</th><th class="px-4 py-2.5">Status</th></tr></thead><tbody id="dashRecentTable" class="divide-y"></tbody></table></div>
+          </div>
+          <div class="bg-white rounded-xl border shadow-sm p-4 space-y-2"><div class="flex justify-between items-center"><h3 class="font-semibold text-sm">Payment &amp; GST Alerts</h3><button onclick="openOutstandingModal()" class="text-[11px] text-rose-600 font-semibold hover:underline">Notify All</button></div><div id="dashAlertsBox" class="space-y-2 text-xs"></div></div>
+        </div>
+      </section>
+
+      <!-- 2. INVENTORY -->
+      <section id="tab-inventory" class="tab-content space-y-4">
+        <div class="bg-white p-3 rounded-xl border shadow-sm flex flex-wrap justify-between gap-2">
+          <div class="flex flex-wrap gap-2">
+            <input id="invSearch" type="text" placeholder="Search product, SKU, brand..." class="border rounded-lg px-3 py-1.5 text-xs w-56" oninput="renderInventory()" />
+            <select id="invCatFilter" class="border rounded-lg px-2 py-1.5 text-xs" onchange="renderInventory()"><option value="">All Categories</option></select>
+            <label class="text-xs flex items-center gap-1 bg-amber-50 text-amber-800 px-2 py-1.5 rounded-lg border border-amber-200"><input type="checkbox" id="invLowFilter" onchange="renderInventory()" /> Low Stock</label>
+          </div>
+          <button onclick="openProductModal()" class="bg-blue-600 text-white px-3 py-1.5 rounded-lg text-xs font-medium"><i class="fa-solid fa-plus"></i> Add Product</button>
+        </div>
+        <div class="bg-white rounded-xl border shadow-sm overflow-x-auto">
+          <table class="w-full text-left text-xs whitespace-nowrap"><thead class="bg-slate-50 text-slate-500 uppercase"><tr><th class="px-3 py-2.5">SKU</th><th class="px-3 py-2.5">Product</th><th class="px-3 py-2.5">Category / Brand</th><th class="px-3 py-2.5">HSN &amp; GST%</th><th class="px-3 py-2.5 text-right">Buy</th><th class="px-3 py-2.5 text-right">Sell / Margin</th><th class="px-3 py-2.5 text-center">Stock</th><th class="px-3 py-2.5 text-right">Actions</th></tr></thead><tbody id="inventoryTable" class="divide-y"></tbody></table>
+        </div>
+      </section>
+
+      <!-- 3. SALES -->
+      <section id="tab-sales" class="tab-content space-y-4">
+        <div class="flex flex-wrap justify-between gap-2">
+          <div class="flex flex-wrap gap-1.5 text-xs">
+            <button onclick="setSalesFilter('All')" class="sales-chip px-3 py-1.5 rounded-lg bg-blue-600 text-white font-medium">All</button>
+            <button onclick="setSalesFilter('Invoice')" class="sales-chip px-3 py-1.5 rounded-lg bg-white border">Invoice</button>
+            <button onclick="setSalesFilter('Quotation')" class="sales-chip px-3 py-1.5 rounded-lg bg-white border">Quotation</button>
+            <button onclick="setSalesFilter('Sales Order')" class="sales-chip px-3 py-1.5 rounded-lg bg-white border">Sales Order</button>
+            <button onclick="setSalesFilter('Delivery')" class="sales-chip px-3 py-1.5 rounded-lg bg-white border">Delivery</button>
+            <button onclick="setSalesFilter('Credit Note')" class="sales-chip px-3 py-1.5 rounded-lg bg-white border">Credit Note</button>
+            <button onclick="setSalesFilter('Debit Note')" class="sales-chip px-3 py-1.5 rounded-lg bg-white border">Debit Note</button>
+            <button onclick="setSalesFilter('Sales Return')" class="sales-chip px-3 py-1.5 rounded-lg bg-white border">Sales Return</button>
+          </div>
+          <div class="flex gap-2">
+            <button onclick="openOutstandingModal()" class="bg-rose-600 text-white px-3 py-1.5 rounded-lg text-xs font-medium"><i class="fa-solid fa-bell"></i> Payment Reminders</button>
+            <button onclick="openDocBuilder('sale', currentSalesFilter==='All'?'Invoice':currentSalesFilter)" class="bg-blue-600 text-white px-3 py-1.5 rounded-lg text-xs font-medium"><i class="fa-solid fa-file-invoice"></i> Create Sale Doc</button>
+          </div>
+        </div>
+        <div class="bg-white rounded-xl border shadow-sm overflow-hidden">
+          <div class="p-3 border-b flex flex-wrap gap-2 justify-between items-center">
+            <input id="salesSearch" type="text" placeholder="Search invoice #, party, IRN, EWB, PO..." class="border rounded-lg px-3 py-1.5 text-xs w-64" oninput="renderSales()" />
+            <span class="text-[11px] text-slate-500">Click <b>E-Inv</b> / <b>EWB</b> / <b>Remind</b> anytime!</span>
+          </div>
+          <div class="overflow-x-auto"><table class="w-full text-left text-xs whitespace-nowrap"><thead class="bg-slate-50 text-slate-500 uppercase"><tr><th class="px-3 py-2.5">Doc # / Type</th><th class="px-3 py-2.5">Customer</th><th class="px-3 py-2.5">Date / Due</th><th class="px-3 py-2.5">E-Inv / EWB</th><th class="px-3 py-2.5 text-right">Taxable + GST</th><th class="px-3 py-2.5 text-right">Total</th><th class="px-3 py-2.5">Payment</th><th class="px-3 py-2.5 text-right">Actions</th></tr></thead><tbody id="salesTable" class="divide-y"></tbody></table></div>
+        </div>
+      </section>
+
+      <!-- 4. PURCHASE -->
+      <section id="tab-purchase" class="tab-content space-y-4">
+        <div class="flex flex-wrap justify-between gap-2">
+          <div class="flex flex-wrap gap-1.5 text-xs">
+            <button onclick="setPurchaseFilter('All')" class="purch-chip px-3 py-1.5 rounded-lg bg-blue-600 text-white font-medium">All</button>
+            <button onclick="setPurchaseFilter('Purchase Bill')" class="purch-chip px-3 py-1.5 rounded-lg bg-white border">Purchase Bill</button>
+            <button onclick="setPurchaseFilter('Purchase Order')" class="purch-chip px-3 py-1.5 rounded-lg bg-white border">Purchase Order</button>
+            <button onclick="setPurchaseFilter('Purchase Return')" class="purch-chip px-3 py-1.5 rounded-lg bg-white border">Purchase Return</button>
+          </div>
+          <button onclick="openDocBuilder('purchase', currentPurchFilter==='All'?'Purchase Bill':currentPurchFilter)" class="bg-blue-600 text-white px-3 py-1.5 rounded-lg text-xs font-medium"><i class="fa-solid fa-cart-plus"></i> Create Purchase Doc</button>
+        </div>
+        <div class="bg-white rounded-xl border shadow-sm overflow-hidden">
+          <div class="p-3 border-b"><input id="purchSearch" type="text" placeholder="Search bill #, supplier, EWB..." class="border rounded-lg px-3 py-1.5 text-xs w-64" oninput="renderPurchase()" /></div>
+          <div class="overflow-x-auto"><table class="w-full text-left text-xs whitespace-nowrap"><thead class="bg-slate-50 text-slate-500 uppercase"><tr><th class="px-3 py-2.5">Doc # / Type</th><th class="px-3 py-2.5">Vendor</th><th class="px-3 py-2.5">Date / Bill No#</th><th class="px-3 py-2.5">EWB</th><th class="px-3 py-2.5 text-right">Total</th><th class="px-3 py-2.5">Status</th><th class="px-3 py-2.5 text-right">Actions</th></tr></thead><tbody id="purchaseTable" class="divide-y"></tbody></table></div>
+        </div>
+      </section>
+
+      <!-- 5. CRM & AMC -->
+      <section id="tab-crm" class="tab-content space-y-4">
+        <div class="grid md:grid-cols-2 gap-4">
+          <div class="bg-white rounded-xl border shadow-sm overflow-hidden">
+            <div class="px-4 py-3 border-b flex justify-between items-center"><h3 class="font-semibold text-sm">Leads &amp; Follow-ups</h3><button onclick="openLeadModal()" class="bg-blue-600 text-white px-2.5 py-1.5 rounded-lg text-xs">+ Add Lead</button></div>
+            <div class="overflow-x-auto"><table class="w-full text-left text-xs"><thead class="bg-slate-50 uppercase"><tr><th class="px-3 py-2">Lead</th><th class="px-3 py-2">Follow-up</th><th class="px-3 py-2">Stage</th><th class="px-3 py-2 text-right">Actions</th></tr></thead><tbody id="leadsTable" class="divide-y"></tbody></table></div>
+          </div>
+          <div class="bg-white rounded-xl border shadow-sm overflow-hidden">
+            <div class="px-4 py-3 border-b flex justify-between items-center"><h3 class="font-semibold text-sm">AMC Contracts</h3><button onclick="openAmcModal()" class="bg-emerald-600 text-white px-2.5 py-1.5 rounded-lg text-xs">+ Add AMC</button></div>
+            <div class="overflow-x-auto"><table class="w-full text-left text-xs"><thead class="bg-slate-50 uppercase"><tr><th class="px-3 py-2">Customer</th><th class="px-3 py-2">Expiry</th><th class="px-3 py-2 text-right">Value</th><th class="px-3 py-2 text-right">Actions</th></tr></thead><tbody id="amcTable" class="divide-y"></tbody></table></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 6. ACCOUNTING -->
+      <section id="tab-accounting" class="tab-content space-y-4">
+        <div class="grid grid-cols-2 md:grid-cols-4 gap-3" id="accSummaryCards"></div>
+        <div class="bg-white rounded-xl border shadow-sm overflow-hidden">
+          <div class="px-4 py-3 border-b flex flex-wrap justify-between gap-2 items-center">
+            <h3 class="font-semibold text-sm">Cash Book, Bank &amp; Expenses</h3>
+            <div class="flex gap-2">
+              <select id="accTypeFilter" class="border rounded-lg px-2 py-1 text-xs" onchange="renderAccounting()"><option value="">All</option><option>Cash</option><option>Bank</option><option>Expense</option></select>
+              <button onclick="openAccEntryModal()" class="bg-blue-600 text-white px-3 py-1 rounded-lg text-xs">+ Add Entry</button>
+            </div>
+          </div>
+          <div class="overflow-x-auto"><table class="w-full text-left text-xs whitespace-nowrap"><thead class="bg-slate-50 uppercase"><tr><th class="px-3 py-2.5">Date</th><th class="px-3 py-2.5">Book</th><th class="px-3 py-2.5">Particulars</th><th class="px-3 py-2.5">Mode</th><th class="px-3 py-2.5 text-right">Debit</th><th class="px-3 py-2.5 text-right">Credit</th><th class="px-3 py-2.5 text-right">Action</th></tr></thead><tbody id="accTable" class="divide-y"></tbody></table></div>
+        </div>
+      </section>
+
+      <!-- 7. MULTIPLE GST & AUDIT REPORTS -->
+      <section id="tab-reports" class="tab-content space-y-4">
+        <div class="bg-white p-4 rounded-xl border shadow-sm space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex flex-wrap items-center gap-2 text-xs">
+              <span class="font-semibold text-slate-600">Period:</span>
+              <input id="repFrom" type="date" class="border rounded-lg px-2 py-1" onchange="renderReport(currentReportType)" />
+              <span>to</span>
+              <input id="repTo" type="date" class="border rounded-lg px-2 py-1" onchange="renderReport(currentReportType)" />
+              <button onclick="document.getElementById('repFrom').value='';document.getElementById('repTo').value='';renderReport(currentReportType)" class="text-blue-600 underline">All Dates</button>
+            </div>
+            <div class="flex gap-2">
+              <button onclick="printCurrentReport()" class="bg-slate-800 text-white px-3 py-1.5 rounded-lg text-xs font-medium"><i class="fa-solid fa-print mr-1"></i> Print A4</button>
+              <button onclick="exportReportCSV()" class="bg-emerald-600 text-white px-3 py-1.5 rounded-lg text-xs font-medium"><i class="fa-solid fa-file-csv mr-1"></i> Export CSV</button>
+            </div>
+          </div>
+          <div class="flex flex-wrap gap-1.5 text-xs">
+            <button onclick="renderReport('gstr1')" data-rep="gstr1" class="rep-btn px-2.5 py-1.5 rounded-lg bg-slate-900 text-white">GSTR-1 (Sales)</button>
+            <button onclick="renderReport('gstr2b')" data-rep="gstr2b" class="rep-btn px-2.5 py-1.5 rounded-lg bg-slate-100">GSTR-2B (Purchase ITC)</button>
+            <button onclick="renderReport('gstr3b')" data-rep="gstr3b" class="rep-btn px-2.5 py-1.5 rounded-lg bg-slate-100">GSTR-3B Net Payable</button>
+            <button onclick="renderReport('hsn')" data-rep="hsn" class="rep-btn px-2.5 py-1.5 rounded-lg bg-slate-100">HSN Summary</button>
+            <button onclick="renderReport('pnl')" data-rep="pnl" class="rep-btn px-2.5 py-1.5 rounded-lg bg-slate-100">Profit &amp; Loss</button>
+            <button onclick="renderReport('ledger')" data-rep="ledger" class="rep-btn px-2.5 py-1.5 rounded-lg bg-slate-100">Party Outstanding</button>
+            <button onclick="renderReport('sales')" data-rep="sales" class="rep-btn px-2.5 py-1.5 rounded-lg bg-slate-100">Sales Register</button>
+            <button onclick="renderReport('purchase')" data-rep="purchase" class="rep-btn px-2.5 py-1.5 rounded-lg bg-slate-100">Purchase Register</button>
+            <button onclick="renderReport('stock')" data-rep="stock" class="rep-btn px-2.5 py-1.5 rounded-lg bg-slate-100">Stock Valuation</button>
+            <button onclick="renderReport('cashbook')" data-rep="cashbook" class="rep-btn px-2.5 py-1.5 rounded-lg bg-slate-100">Cash/Bank Audit</button>
+          </div>
+        </div>
+        <div id="reportSummaryBanner" class="grid grid-cols-2 md:grid-cols-4 gap-3"></div>
+        <div id="reportContainer" class="bg-white rounded-xl border shadow-sm p-4 overflow-x-auto"></div>
+      </section>
+
+      <!-- 8. SERVICE TICKETS -->
+      <section id="tab-service" class="tab-content space-y-4">
+        <div class="bg-white p-3 rounded-xl border shadow-sm flex justify-between items-center"><h3 class="font-semibold text-sm">Service Tickets</h3><button onclick="openTicketModal()" class="bg-blue-600 text-white px-3 py-1.5 rounded-lg text-xs">+ New Ticket</button></div>
+        <div class="bg-white rounded-xl border shadow-sm overflow-x-auto"><table class="w-full text-left text-xs whitespace-nowrap"><thead class="bg-slate-50 uppercase"><tr><th class="px-3 py-2.5">Ticket #</th><th class="px-3 py-2.5">Customer</th><th class="px-3 py-2.5">Device</th><th class="px-3 py-2.5">Issue</th><th class="px-3 py-2.5 text-right">Est. Cost</th><th class="px-3 py-2.5">Status</th><th class="px-3 py-2.5 text-right">Actions</th></tr></thead><tbody id="ticketsTable" class="divide-y"></tbody></table></div>
+      </section>
+
+      <!-- 9. USERS & PARTIES -->
+      <section id="tab-parties" class="tab-content space-y-4">
+        <div class="grid lg:grid-cols-2 gap-4">
+          <div class="bg-white rounded-xl border shadow-sm overflow-hidden">
+            <div class="px-4 py-3 border-b flex justify-between items-center"><h3 class="font-semibold text-sm">Customers &amp; Vendors</h3><button onclick="openPartyModal()" class="bg-blue-600 text-white px-2.5 py-1.5 rounded-lg text-xs">+ Add Party</button></div>
+            <div class="overflow-x-auto"><table class="w-full text-left text-xs"><thead class="bg-slate-50 uppercase"><tr><th class="px-3 py-2.5">Name / Type</th><th class="px-3 py-2.5">Mobile / Email</th><th class="px-3 py-2.5">GSTIN</th><th class="px-3 py-2.5 text-right">Actions</th></tr></thead><tbody id="partiesTable" class="divide-y"></tbody></table></div>
+          </div>
+          <div class="bg-white rounded-xl border shadow-sm overflow-hidden">
+            <div class="px-4 py-3 border-b flex justify-between items-center"><h3 class="font-semibold text-sm">Staff &amp; Permissions</h3><button onclick="openUserModal()" class="bg-indigo-600 text-white px-2.5 py-1.5 rounded-lg text-xs">+ Add Staff</button></div>
+            <div class="overflow-x-auto"><table class="w-full text-left text-xs"><thead class="bg-slate-50 uppercase"><tr><th class="px-3 py-2.5">Name / Role</th><th class="px-3 py-2.5">Menus</th><th class="px-3 py-2.5 text-right">Action</th></tr></thead><tbody id="usersTable" class="divide-y"></tbody></table></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 10. AUDIT & HISTORY -->
+      <section id="tab-audit" class="tab-content space-y-4">
+        <div class="bg-white p-3 rounded-xl border shadow-sm flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div class="flex flex-wrap gap-2">
+            <input id="auditSearch" type="text" placeholder="Search user, doc #, details..." class="border rounded-lg px-3 py-1.5 w-52" oninput="renderAuditTab()" />
+            <select id="auditModFilter" class="border rounded-lg px-2 py-1.5" onchange="renderAuditTab()">
+              <option value="">All Modules</option><option>Auth</option><option>Sales</option><option>Purchase</option><option>E-Invoice</option><option>E-Way Bill</option><option>Reminders</option><option>Inventory</option><option>Accounting</option><option>Parties</option><option>Users</option><option>Settings</option>
+            </select>
+            <select id="auditActFilter" class="border rounded-lg px-2 py-1.5" onchange="renderAuditTab()">
+              <option value="">All Actions</option><option>CREATE</option><option>UPDATE</option><option>DELETE</option><option>GENERATE</option><option>NOTIFY</option><option>LOGIN</option><option>BACKUP</option>
+            </select>
+          </div>
+          <button onclick="exportAuditCSV()" class="bg-emerald-600 text-white px-3 py-1.5 rounded-lg font-medium"><i class="fa-solid fa-file-csv mr-1"></i> Export Audit CSV</button>
+        </div>
+        <div class="bg-white rounded-xl border shadow-sm overflow-x-auto">
+          <table class="w-full text-left text-xs whitespace-nowrap">
+            <thead class="bg-slate-50 text-slate-500 uppercase"><tr><th class="px-3 py-2.5">Timestamp</th><th class="px-3 py-2.5">User (Role)</th><th class="px-3 py-2.5">Action</th><th class="px-3 py-2.5">Module</th><th class="px-3 py-2.5">Doc #</th><th class="px-3 py-2.5">Audit Details</th></tr></thead>
+            <tbody id="auditTable" class="divide-y"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- 11. SETTINGS & PER-USER SMART SYNC -->
+      <section id="tab-settings" class="tab-content space-y-4">
+        <div class="grid lg:grid-cols-2 gap-4 max-w-5xl">
+          <div class="bg-white rounded-xl border shadow-sm p-4 space-y-3">
+            <div class="flex justify-between items-center border-b pb-2">
+              <h3 class="font-bold text-sm"><i class="fa-solid fa-building mr-1 text-blue-600"></i> Company, GST &amp; UPI Settings</h3>
+              <button onclick="openSetupWizard()" class="bg-indigo-50 text-indigo-700 border border-indigo-200 px-2.5 py-1 rounded-lg text-[11px] font-semibold"><i class="fa-solid fa-wand-magic-sparkles mr-1"></i> Client Setup Wizard</button>
+            </div>
+            <div class="grid sm:grid-cols-2 gap-2.5 text-xs">
+              <div><label class="font-medium block mb-1">Company Name</label><input id="setCompany" class="w-full border rounded-lg px-2.5 py-1.5" /></div>
+              <div><label class="font-medium block mb-1">GSTIN</label><input id="setGSTIN" class="w-full border rounded-lg px-2.5 py-1.5 uppercase" /></div>
+              <div><label class="font-medium block mb-1">Phone / WhatsApp</label><input id="setPhone" class="w-full border rounded-lg px-2.5 py-1.5" /></div>
+              <div><label class="font-medium block mb-1">Email</label><input id="setEmail" class="w-full border rounded-lg px-2.5 py-1.5" /></div>
+              <div><label class="font-medium block mb-1">UPI ID (Due Reminders)</label><input id="setUpi" placeholder="gkerp@okicici" class="w-full border rounded-lg px-2.5 py-1.5" /></div>
+              <div><label class="font-medium block mb-1">Invoice Prefix</label><input id="setPrefix" class="w-full border rounded-lg px-2.5 py-1.5" /></div>
+              <div class="sm:col-span-2"><label class="font-medium block mb-1">Address</label><input id="setAddress" class="w-full border rounded-lg px-2.5 py-1.5" /></div>
+              <div class="sm:col-span-2"><label class="font-medium block mb-1">Terms &amp; Conditions</label><textarea id="setTerms" rows="2" class="w-full border rounded-lg px-2.5 py-1.5"></textarea></div>
+            </div>
+            <div class="flex flex-wrap gap-2 pt-1">
+              <button onclick="saveSettings()" class="bg-blue-600 text-white px-4 py-2 rounded-lg text-xs font-medium">Save Settings</button>
+              <button onclick="exportBackup()" class="bg-emerald-600 text-white px-4 py-2 rounded-lg text-xs font-medium">Download JSON</button>
+              <label class="bg-amber-500 text-white px-4 py-2 rounded-lg text-xs font-medium cursor-pointer">Restore JSON<input type="file" accept=".json" class="hidden" onchange="importBackup(event)" /></label>
+            </div>
+          </div>
+
+          <div class="bg-white rounded-xl border shadow-sm p-4 space-y-3">
+            <h3 class="font-bold text-sm border-b pb-2"><i class="fa-solid fa-envelope-circle-check mr-1 text-indigo-600"></i> SMTP &amp; Password Reset</h3>
+            <div class="grid sm:grid-cols-2 gap-2.5 text-xs">
+              <div><label class="font-medium block mb-1">SMTP Host</label><input id="setSmtpHost" class="w-full border rounded-lg px-2.5 py-1.5" /></div>
+              <div><label class="font-medium block mb-1">Port</label><input id="setSmtpPort" class="w-full border rounded-lg px-2.5 py-1.5" /></div>
+              <div><label class="font-medium block mb-1">Encryption</label><select id="setSmtpEnc" class="w-full border rounded-lg px-2.5 py-1.5"><option>TLS</option><option>SSL</option><option>None</option></select></div>
+              <div><label class="font-medium block mb-1">OTP 2FA</label><select id="setOTP" class="w-full border rounded-lg px-2.5 py-1.5"><option>Enabled</option><option>Disabled</option></select></div>
+              <div class="sm:col-span-2"><label class="font-medium block mb-1">SMTP User</label><input id="setSmtpUser" class="w-full border rounded-lg px-2.5 py-1.5" /></div>
+              <div class="sm:col-span-2"><label class="font-medium block mb-1">SMTP App Password</label><input id="setSmtpPass" type="password" class="w-full border rounded-lg px-2.5 py-1.5" /></div>
+            </div>
+            <div class="flex flex-wrap gap-2 pt-1">
+              <button onclick="saveSettings()" class="bg-indigo-600 text-white px-3 py-1.5 rounded-lg text-xs">Save SMTP</button>
+              <button onclick="openForgotPasswordModal()" class="bg-amber-500 text-white px-3 py-1.5 rounded-lg text-xs">Forgot Password OTP</button>
+            </div>
+          </div>
+
+          <!-- PER-USER SMART SYNC -->
+          <div class="lg:col-span-2 bg-white rounded-xl border shadow-sm p-4 space-y-3">
+            <div class="flex flex-wrap justify-between items-center gap-2 border-b pb-2">
+              <div>
+                <h3 class="font-bold text-sm"><i class="fa-solid fa-cloud-arrow-up mr-1 text-emerald-600"></i> Phone &amp; PC Unified Cloud Sync (Per-User Drive &amp; PC)</h3>
+                <p class="text-[11px] text-slate-500">User: <b id="backupActiveUserEmail">-</b> • Phone aur PC par same Drive file automatically merge aur sync hogi.</p>
+              </div>
+              <span id="backupSyncStatus" class="text-[11px] text-slate-500">Ready</span>
+            </div>
+            <div class="grid md:grid-cols-2 gap-4 text-xs">
+              <div class="border rounded-xl p-3 space-y-2 bg-slate-50/50">
+                <div class="flex justify-between items-center"><span class="font-bold"><i class="fa-brands fa-google-drive text-blue-600 mr-1"></i> Google Drive Smart-Merge Sync</span><span id="googleConnBadge" class="px-2 py-0.5 rounded-full text-[10px] bg-slate-200">Disconnected</span></div>
+                <input id="setGoogleClientId" class="w-full border bg-white rounded-lg px-2.5 py-1.5 font-mono text-[11px]" />
+                <div class="text-[11px] text-slate-500">Drive File: <span id="driveFileLabel" class="font-mono text-slate-700">-</span></div>
+                <label class="flex items-center gap-2"><input type="checkbox" id="setAutoDrive" onchange="toggleAutoBackupSetting()" /> Har save par Auto-Sync &amp; Merge to Drive</label>
+                <div class="flex flex-wrap gap-2"><button onclick="connectGoogleAccount(false)" class="bg-blue-600 text-white px-3 py-1.5 rounded-lg">Connect / Sync Google</button><button onclick="backupToGoogleDrive(true)" class="bg-emerald-600 text-white px-3 py-1.5 rounded-lg">Push Now</button><button onclick="restoreFromGoogleDrive()" class="bg-amber-500 text-white px-3 py-1.5 rounded-lg">Force Pull</button></div>
+              </div>
+              <div class="border rounded-xl p-3 space-y-2 bg-slate-50/50">
+                <div class="flex justify-between items-center"><span class="font-bold"><i class="fa-solid fa-computer text-indigo-600 mr-1"></i> User PC Local Auto-Backup</span><span id="pcConnBadge" class="px-2 py-0.5 rounded-full text-[10px] bg-slate-200">No File Linked</span></div>
+                <p class="text-[11px] text-slate-500">Desktop Chrome/Edge par user ki apni `.json` file link karein; har bill ke baad PC par auto-save hoga.</p>
+                <label class="flex items-center gap-2"><input type="checkbox" id="setAutoPc" onchange="toggleAutoBackupSetting()" /> Auto-Write to linked PC file</label>
+                <div class="flex flex-wrap gap-2"><button onclick="selectPcBackupFile()" class="bg-indigo-600 text-white px-3 py-1.5 rounded-lg">Select PC File</button><button onclick="backupToPcFile(true)" class="bg-slate-800 text-white px-3 py-1.5 rounded-lg">Sync PC Now</button></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Mobile Bottom Nav -->
+    <nav class="no-print md:hidden fixed bottom-0 left-0 right-0 bg-white border-t flex justify-around py-2 px-1 z-30 safe-bottom text-[10px] font-medium">
+      <button onclick="switchTab('dashboard')" data-mob="dashboard" class="mob-nav flex flex-col items-center gap-0.5 text-blue-600"><i class="fa-solid fa-chart-pie text-base"></i><span>Home</span></button>
+      <button onclick="switchTab('sales')" data-mob="sales" class="mob-nav flex flex-col items-center gap-0.5 text-slate-500"><i class="fa-solid fa-file-invoice text-base"></i><span>Sales</span></button>
+      <button onclick="openOutstandingModal()" class="mob-nav flex flex-col items-center gap-0.5 text-rose-600"><i class="fa-solid fa-bell text-base"></i><span>Dues</span></button>
+      <button onclick="switchTab('reports')" data-mob="reports" class="mob-nav flex flex-col items-center gap-0.5 text-slate-500"><i class="fa-solid fa-chart-column text-base"></i><span>Reports</span></button>
+      <button onclick="toggleMobileDrawer()" class="mob-nav flex flex-col items-center gap-0.5 text-slate-500"><i class="fa-solid fa-grip text-base"></i><span>More</span></button>
+    </nav>
+  </div>
+
+  <!-- Mobile Drawer -->
+  <div id="mobileDrawer" class="no-print fixed inset-0 bg-black/50 z-50 hidden" onclick="toggleMobileDrawer()">
+    <div class="w-64 bg-slate-900 text-slate-200 h-full p-4 flex flex-col" onclick="event.stopPropagation()">
+      <div class="flex justify-between items-center border-b border-slate-800 pb-3 mb-3"><span class="font-bold text-white">GkERP</span><button onclick="toggleMobileDrawer()"><i class="fa-solid fa-xmark text-lg"></i></button></div>
+      <div id="mobileDrawerNav" class="space-y-1 text-sm overflow-y-auto flex-1"></div>
+    </div>
+  </div>
+
+  <!-- Modal -->
+  <div id="modalOverlay" class="no-print fixed inset-0 bg-black/50 z-[110] hidden items-center justify-center p-2 sm:p-4">
+    <div class="bg-white rounded-2xl shadow-2xl w-full max-w-4xl max-h-[92vh] overflow-hidden flex flex-col">
+      <div class="px-4 py-3 border-b flex justify-between items-center bg-slate-50"><h3 id="modalTitle" class="font-bold text-sm">Modal</h3><button onclick="closeModal()" class="text-slate-400 hover:text-slate-700"><i class="fa-solid fa-xmark text-lg"></i></button></div>
+      <div id="modalBody" class="p-4 overflow-y-auto text-xs space-y-3"></div>
+    </div>
+  </div>
+
+  <!-- Scanner -->
+  <div id="scannerModal" class="no-print fixed inset-0 bg-black/80 z-[120] hidden items-center justify-center p-4">
+    <div class="bg-white rounded-2xl w-full max-w-sm overflow-hidden shadow-2xl">
+      <div class="p-3 bg-slate-900 text-white flex justify-between items-center text-sm font-semibold"><span><i class="fa-solid fa-camera mr-2"></i> Scan Barcode</span><button onclick="stopCameraScanner()"><i class="fa-solid fa-xmark"></i></button></div>
+      <div id="reader" class="w-full"></div>
+    </div>
+  </div>
+
+  <!-- Print Area -->
+  <div id="printArea" class="print-only bg-white text-black w-full"></div>
+
+  <script>
+    if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+      navigator.serviceWorker.register('/sw.js').catch(() => {});
+    }
+
+    const DEFAULT_GOOGLE_CLIENT_ID = '231060881173-1njphh5nkuavmsmgmp6naggp6odic0hh.apps.googleusercontent.com';
+    const NAV_ITEMS = [
+      { id: 'dashboard', label: 'Dashboard', icon: 'fa-chart-pie' },
+      { id: 'inventory', label: 'Inventory', icon: 'fa-boxes-stacked' },
+      { id: 'sales', label: 'Sale Management', icon: 'fa-file-invoice-dollar' },
+      { id: 'purchase', label: 'Purchase Management', icon: 'fa-cart-shopping' },
+      { id: 'crm', label: 'CRM & AMC', icon: 'fa-handshake' },
+      { id: 'accounting', label: 'Accounting', icon: 'fa-book-open' },
+      { id: 'reports', label: 'Reports', icon: 'fa-chart-column' },
+      { id: 'service', label: 'Service Tickets', icon: 'fa-screwdriver-wrench' },
+      { id: 'parties', label: 'Users & Parties', icon: 'fa-users-gear' },
+      { id: 'audit', label: 'Audit & History', icon: 'fa-clock-rotate-left' },
+      { id: 'settings', label: 'Settings', icon: 'fa-gear' }
+    ];
+    const ALL_MENU_PERMISSIONS = NAV_ITEMS.map(n => n.label);
+    const esc = (s) => String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+    const slug = (s) => String(s || 'user').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+
+    const DEFAULT_DB = {
+      settings: {
+        company: 'GkERP', gstin: '06AAACB1234F1Z5', phone: '9876543210', email: 'accounts@gkerp.in', upiId: 'gkerp@okicici',
+        address: '39, Sector 4, IMT Manesar, Gurugram, Haryana 122052',
+        terms: '1. Goods once sold will not be taken back.\n2. Subject to local Jurisdiction.',
+        smtpHost: 'smtp.gmail.com', smtpPort: '587', smtpEnc: 'TLS', smtpUser: 'accounts@gkerp.in', smtpPass: '',
+        otp: 'Enabled', prefix: 'INV-', currency: '₹', googleClientId: DEFAULT_GOOGLE_CLIENT_ID
+      },
+      userBackupPrefs: {}, _deleted: [], _lastSyncedDriveTime: 0,
+      products: [
+        { id: 1, sku: 'RAM-1200', name: 'Ram 8GB DDR4', category: 'Hardware', brand: 'Kingston', hsn: '8473', gst: 18, buyPrice: 950, sellPrice: 1200, stock: 20, alertQty: 5 },
+        { id: 2, sku: 'BAR-1001', name: 'Wireless Barcode Scanner', category: 'Hardware', brand: 'Honeywell', hsn: '8471', gst: 18, buyPrice: 1800, sellPrice: 2650, stock: 18, alertQty: 5 },
+        { id: 3, sku: 'BAR-1002', name: 'Thermal Receipt Printer 80mm', category: 'Printers', brand: 'Epson', hsn: '8443', gst: 18, buyPrice: 4200, sellPrice: 5900, stock: 3, alertQty: 5 }
+      ],
+      parties: [
+        { id: 1, type: 'Customer', name: 'Walk-in Customer', mobile: '0987654321', email: '', gstin: '', address: 'Gurugram, Haryana', shipAddress: 'Gurugram, Haryana' },
+        { id: 2, type: 'Customer', name: 'Apex Retail Mart', mobile: '9811122334', email: 'billing@apexretail.in', gstin: '06AAACA1234B1Z1', address: 'Sector 14, Gurugram', shipAddress: 'Sector 14, Gurugram' },
+        { id: 3, type: 'Vendor', name: 'Metro Tech Distributors', mobile: '9822233445', email: 'sales@metrotech.in', gstin: '07AABCM9876C1Z2', address: 'Nehru Place, New Delhi', shipAddress: 'Manesar, Gurugram' }
+      ],
+      sales: [
+        { id: 101, docNo: 'INV-00001', type: 'Invoice', date: '2026-12-10', dueDate: '2026-12-15', po: '4567890', party: 'Apex Retail Mart', mobile: '9811122334', email: 'billing@apexretail.in', gstin: '06AAACA1234B1Z1', address: 'Sector 14, Gurugram', shipToName: 'Apex Retail Mart', shipToAddress: 'Sector 14, Gurugram', serial: 'SN-1001', items: [{ id: 1, name: 'Ram 8GB DDR4', serial: 'SN-1001', hsn: '8473', qty: 10, price: 1200, gst: 18 }], taxable: 12000, gstAmt: 2160, cgst: 1080, sgst: 1080, igst: 0, supplyScope: 'Intra', total: 14160, status: 'Pending', eInvoice: null, eWayBill: null }
+      ],
+      purchases: [
+        { id: 201, docNo: 'PB-2026-00001', type: 'Purchase Bill', date: '2026-12-10', dueDate: '2026-12-10', po: 'BILL-9821', party: 'Metro Tech Distributors', mobile: '9822233445', email: 'sales@metrotech.in', gstin: '07AABCM9876C1Z2', address: 'Nehru Place, New Delhi', shipToName: 'GkERP', shipToAddress: 'Manesar, Gurugram', serial: 'SN-EP-99', items: [{ id: 3, name: 'Thermal Receipt Printer 80mm', serial: 'SN-EP-99', hsn: '8443', qty: 5, price: 4200, gst: 18 }], taxable: 21000, gstAmt: 3780, cgst: 0, sgst: 0, igst: 3780, supplyScope: 'Inter', total: 24780, status: 'Paid', eWayBill: null }
+      ],
+      leads: [{ id: 1, name: 'Zenith Pharma', mobile: '9899887766', followup: '2026-12-25', stage: 'Proposal Sent' }],
+      amcs: [{ id: 1, customer: 'Apex Retail Mart', contract: 'AMC-2026-10', expiry: '2026-12-28', value: 12000 }],
+      accounting: [
+        { id: 2, autoRef: 'purchase-201', date: '2026-12-10', book: 'Bank', ledger: 'Purchase Payment PB-2026-00001', mode: 'NEFT', debit: 24780, credit: 0 },
+        { id: 3, autoRef: null, date: '2026-12-14', book: 'Cash', ledger: 'Office Electricity Bill', mode: 'Cash', debit: 2450, credit: 0 }
+      ],
+      tickets: [{ id: 1, ticketNo: 'TKT-101', customer: 'Apex Retail Mart', mobile: '9811122334', device: 'Honeywell Scanner', issue: 'Low beep', estCost: 450, status: 'Open' }],
+      users: [
+        { id: 1, name: 'Admin Owner', mobile: '9800000001', email: 'admin@gkerp.in', password: 'admin', role: 'Admin', menuPermissions: [...ALL_MENU_PERMISSIONS] },
+        { id: 2, name: 'Rahul Sharma', mobile: '9800000002', email: 'rahul@gkerp.in', password: '1234', role: 'Staff', menuPermissions: ['Dashboard', 'Inventory', 'Sale Management', 'Purchase Management', 'Service Tickets'] }
+      ],
+      auditLogs: [{ id: 1, time: new Date().toLocaleString('en-IN'), user: 'System', role: 'System', action: 'CREATE', module: 'Settings', docNo: '-', details: 'GkERP Commercial Suite initialized.' }]
+    };
+
+    const STORAGE_KEY = 'gkerp_db';
+    let rawSaved = localStorage.getItem(STORAGE_KEY) || localStorage.getItem('proledger_erp_db');
+    let db = rawSaved ? JSON.parse(rawSaved) : JSON.parse(JSON.stringify(DEFAULT_DB));
+    if (db.settings?.company === 'AGK Business') db.settings.company = 'GkERP';
+
+    function normalizeDB(d) {
+      if (!d.settings) d.settings = { ...DEFAULT_DB.settings };
+      if (!d.settings.googleClientId) d.settings.googleClientId = DEFAULT_GOOGLE_CLIENT_ID;
+      if (!d.userBackupPrefs) d.userBackupPrefs = {};
+      if (!Array.isArray(d._deleted)) d._deleted = [];
+      if (!Array.isArray(d.auditLogs)) d.auditLogs = [];
+      if (!Array.isArray(d.users) || !d.users.length) d.users = DEFAULT_DB.users;
+      d.users = d.users.map(u => ({ ...u, password: u.password || '1234', menuPermissions: u.role === 'Admin' ? [...ALL_MENU_PERMISSIONS] : (Array.isArray(u.menuPermissions) ? u.menuPermissions : [...ALL_MENU_PERMISSIONS]) }));
+      return d;
+    }
+    db = normalizeDB(db);
+
+    let currentSalesFilter = 'All', currentPurchFilter = 'All', currentReportType = 'gstr1', currentGlobalQuery = '';
+    let html5QrcodeScanner = null, activeScanTarget = 'global', draftItems = [], editingDocId = null, generatedOTP = null, otpTargetEmail = null;
+    let activeUser = JSON.parse(sessionStorage.getItem('gkerp_session_user') || 'null');
+    let googleAccessToken = null, connectedGoogleEmail = '', pcFileHandle = null, autoBackupTimer = null, activeReportRows = [], localUnsynced = false;
+
+    const fmt = (n) => `${db.settings.currency || '₹'}${Number(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
+    function getUserKey() { return (activeUser?.email || 'default').toLowerCase(); }
+    function getUserBackupPref() { const k = getUserKey(); if (!db.userBackupPrefs[k]) db.userBackupPrefs[k] = { autoDriveBackup: true, autoPcBackup: false }; return db.userBackupPrefs[k]; }
+    function getUserDriveFileName() { return `GkERP-Backup-${slug(db.settings.company)}-${slug(getUserKey())}.json`; }
+    function markDeleted(col, id) { db._deleted.unshift({ col, id: String(id) }); if (db._deleted.length > 200) db._deleted.length = 200; }
+
+    function addAudit(action, module, docNo, details) {
+      db.auditLogs.unshift({ id: Date.now() + Math.random(), time: new Date().toLocaleString('en-IN'), user: activeUser?.name || 'System', role: activeUser?.role || '-', action, module, docNo: docNo || '-', details });
+      if (db.auditLogs.length > 500) db.auditLogs.length = 500;
+    }
+
+    function saveDB(details, action = 'UPDATE', module = 'System', docNo = '-') {
+      if (details) addAudit(action, module, docNo, details);
+      db._lastUpdated = Date.now();
+      localUnsynced = true;
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(db));
+      renderAll();
+      const pref = getUserBackupPref();
+      clearTimeout(autoBackupTimer);
+      autoBackupTimer = setTimeout(() => {
+        if (pref.autoDriveBackup && googleAccessToken) backupToGoogleDrive(false);
+        if (pref.autoPcBackup && pcFileHandle) backupToPcFile(false);
+      }, 2500);
+    }
+
+    // ===== AUTH & WIZARD =====
+    function checkLoginState() {
+      document.getElementById('loginAppTitle').textContent = (db.settings.company || 'GkERP') + ' Login';
+      const overlay = document.getElementById('loginOverlay');
+      if (!activeUser) { overlay.classList.remove('hidden'); return; }
+      overlay.classList.add('hidden');
+      document.getElementById('sidebarUserLabel').textContent = `${activeUser.name} (${activeUser.role})`;
+      pcFileHandle = null;
+      initNav();
+      renderAll();
+      restorePcHandleFromIDB();
+    }
+
+    function loginWithCredentials() {
+      const email = (document.getElementById('loginEmail').value || '').trim().toLowerCase();
+      const pass = (document.getElementById('loginPass').value || '').trim();
+      const user = db.users.find(u => (u.email || '').toLowerCase() === email && String(u.password) === pass);
+      if (!user) return alert('Email ya Password galat hai! Default: admin@gkerp.in / admin');
+      activeUser = user;
+      sessionStorage.setItem('gkerp_session_user', JSON.stringify(user));
+      addAudit('LOGIN', 'Auth', '-', `${user.name} logged in`);
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(db));
+      checkLoginState();
+    }
+
+    function quickDemoLogin() {
+      const admin = db.users.find(u => u.role === 'Admin') || db.users[0];
+      activeUser = { ...admin, menuPermissions: [...ALL_MENU_PERMISSIONS] };
+      sessionStorage.setItem('gkerp_session_user', JSON.stringify(activeUser));
+      addAudit('LOGIN', 'Auth', '-', `${activeUser.name} used Quick Demo`);
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(db));
+      checkLoginState();
+    }
+
+    function resetDemoDatabase() {
+      if (!confirm('Reset all data to factory default?')) return;
+      localStorage.removeItem(STORAGE_KEY);
+      localStorage.removeItem('proledger_erp_db');
+      db = normalizeDB(JSON.parse(JSON.stringify(DEFAULT_DB)));
+      localUnsynced = false;
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(db));
+      alert('Demo data reset!');
+    }
+
+    function logoutUser() {
+      addAudit('LOGOUT', 'Auth', '-', `${activeUser?.name || 'User'} logged out`);
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(db));
+      sessionStorage.removeItem('gkerp_session_user');
+      activeUser = null; googleAccessToken = null; connectedGoogleEmail = ''; pcFileHandle = null;
+      updateSyncIndicators('Sync Drive', 'slate');
+      checkLoginState();
+    }
+
+    function openSetupWizard() {
+      showModal('New Client / White-Label Setup Wizard', `
+        <p class="text-slate-600 bg-indigo-50 border border-indigo-200 p-2.5 rounded-lg">Kisi naye buyer/business ke liye software configure karein.</p>
+        <div class="grid sm:grid-cols-2 gap-2.5 text-xs">
+          <div><label class="font-medium block mb-1">Business Name *</label><input id="wizComp" value="${esc(db.settings.company)}" class="w-full border rounded-lg px-2.5 py-2" /></div>
+          <div><label class="font-medium block mb-1">Owner / Admin Name *</label><input id="wizOwner" placeholder="e.g. Rajesh Kumar" class="w-full border rounded-lg px-2.5 py-2" /></div>
+          <div><label class="font-medium block mb-1">Admin Email *</label><input id="wizEmail" type="email" placeholder="owner@business.com" class="w-full border rounded-lg px-2.5 py-2" /></div>
+          <div><label class="font-medium block mb-1">Admin Password *</label><input id="wizPass" type="text" value="admin123" class="w-full border rounded-lg px-2.5 py-2" /></div>
+          <div><label class="font-medium block mb-1">Phone / WhatsApp</label><input id="wizPhone" class="w-full border rounded-lg px-2.5 py-2" /></div>
+          <div><label class="font-medium block mb-1">GSTIN</label><input id="wizGst" class="w-full border rounded-lg px-2.5 py-2 uppercase" /></div>
+          <div><label class="font-medium block mb-1">UPI ID (Reminders)</label><input id="wizUpi" placeholder="merchant@okicici" class="w-full border rounded-lg px-2.5 py-2" /></div>
+          <div><label class="font-medium block mb-1">Address</label><input id="wizAddr" class="w-full border rounded-lg px-2.5 py-2" /></div>
+        </div>
+        <label class="flex items-center gap-2 bg-amber-50 border border-amber-200 p-2.5 rounded-lg cursor-pointer">
+          <input type="checkbox" id="wizBlank" checked /><span><b>Fresh Blank Setup:</b> Demo data clear karke clean account shuru karein</span>
+        </label>
+        <button onclick="applySetupWizard()" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white py-2.5 rounded-lg font-semibold">Activate Client Software</button>
+      `);
+    }
+
+    function applySetupWizard() {
+      const comp = document.getElementById('wizComp').value.trim(), owner = document.getElementById('wizOwner').value.trim(), email = document.getElementById('wizEmail').value.trim(), pass = document.getElementById('wizPass').value.trim();
+      if (!comp || !owner || !email || !pass) return alert('Company, Owner, Email aur Password zaroori hain!');
+      db.settings.company = comp; db.settings.email = email; db.settings.phone = document.getElementById('wizPhone').value.trim();
+      db.settings.gstin = document.getElementById('wizGst').value.trim().toUpperCase(); db.settings.upiId = document.getElementById('wizUpi').value.trim(); db.settings.address = document.getElementById('wizAddr').value.trim();
+      const adminObj = { id: Date.now(), name: owner, mobile: db.settings.phone, email, password: pass, role: 'Admin', menuPermissions: [...ALL_MENU_PERMISSIONS] };
+      if (document.getElementById('wizBlank').checked) {
+        db.sales = []; db.purchases = []; db.accounting = []; db.leads = []; db.amcs = []; db.tickets = []; db.products = []; db._deleted = [];
+        db.parties = [{ id: 1, type: 'Customer', name: 'Walk-in Customer', mobile: '', email: '', gstin: '', address: '', shipAddress: '' }];
+        db.users = [adminObj]; db.auditLogs = [];
+      } else { db.users[0] = adminObj; }
+      activeUser = adminObj; sessionStorage.setItem('gkerp_session_user', JSON.stringify(adminObj));
+      closeModal(); saveDB(`White-label setup for ${comp}`, 'CREATE', 'Settings', comp); checkLoginState();
+      alert(`Welcome ${owner}! Software "${comp}" ke liye ready hai.`);
+    }
+
+    function initNav() {
+      const allowed = activeUser?.menuPermissions || ALL_MENU_PERMISSIONS, visible = NAV_ITEMS.filter(i => allowed.includes(i.label));
+      const html = visible.map(item => `<button onclick="switchTab('${item.id}')" data-nav="${item.id}" class="nav-btn w-full flex items-center gap-3 px-3 py-2 rounded-lg text-left transition hover:bg-slate-800 hover:text-white"><i class="fa-solid ${item.icon} w-4 text-center"></i><span>${item.label}</span></button>`).join('')
+        + `<button onclick="logoutUser()" class="w-full flex items-center gap-3 px-3 py-2 rounded-lg text-left text-rose-400 hover:bg-slate-800 mt-3"><i class="fa-solid fa-right-from-bracket w-4 text-center"></i><span>Logout (${esc(activeUser?.name || '')})</span></button>`;
+      document.getElementById('desktopNav').innerHTML = html; document.getElementById('mobileDrawerNav').innerHTML = html;
+      if (visible.length) switchTab(visible[0].id);
+    }
+
+    function switchTab(id) {
+      const item = NAV_ITEMS.find(x => x.id === id), allowed = activeUser?.menuPermissions || ALL_MENU_PERMISSIONS;
+      if (item && activeUser && !allowed.includes(item.label)) return alert(`Access Denied: "${item.label}" permission nahi hai.`);
+      document.querySelectorAll('.tab-content').forEach(s => s.classList.remove('active'));
+      document.getElementById('tab-' + id).classList.add('active');
+      document.getElementById('pageTitle').textContent = item ? item.label : 'GkERP';
+      document.querySelectorAll('.nav-btn').forEach(b => { b.classList.toggle('bg-blue-600', b.dataset.nav === id); b.classList.toggle('text-white', b.dataset.nav === id); });
+      document.querySelectorAll('.mob-nav').forEach(b => { if (b.dataset.mob) { const m = b.dataset.mob === id; b.classList.toggle('text-blue-600', m); b.classList.toggle('text-slate-500', !m); } });
+      document.getElementById('mobileDrawer').classList.add('hidden');
+      if (id === 'reports') renderReport(currentReportType);
+      if (id === 'audit') renderAuditTab();
+    }
+    function toggleMobileDrawer() { document.getElementById('mobileDrawer').classList.toggle('hidden'); }
+
+    // ===== OUTSTANDING PAYMENT NOTIFICATION =====
+    function getPendingInvoices() {
+      const today = new Date().toISOString().split('T')[0];
+      return db.sales.filter(s => ['Invoice', 'Debit Note'].includes(s.type) && s.status !== 'Paid').map(s => {
+        const due = s.dueDate || s.date, overdueDays = Math.floor((new Date(today) - new Date(due)) / 86400000);
+        return { ...s, dueDate: due, overdueDays };
+      }).sort((a, b) => b.overdueDays - a.overdueDays);
+    }
+    function buildDueReminderMsg(doc, customTotal = null, billListText = null) {
+      const amt = customTotal !== null ? customTotal : doc.total, upiLine = db.settings.upiId ? `\nPay via UPI: ${db.settings.upiId}` : '';
+      if (billListText) return `Namaste ${doc.party},\nPayment reminder from *${db.settings.company}*.\n\nPending Bills: ${billListText}\n*Total Outstanding: ${fmt(amt)}*${upiLine}\n\nPlease clear the due amount at the earliest. Thank you!`;
+      const statusTxt = doc.overdueDays > 0 ? `(Overdue by ${doc.overdueDays} days)` : `(Due: ${doc.dueDate})`;
+      return `Namaste ${doc.party},\nPayment reminder from *${db.settings.company}*.\n\nInvoice: *${doc.docNo}*\nDate: ${doc.date}\nAmount Due: *${fmt(amt)}* ${statusTxt}${upiLine}\n\nPlease share payment confirmation once paid. Thank you!`;
+    }
+    function openOutstandingModal() {
+      const dues = getPendingInvoices(), totalDue = dues.reduce((a, b) => a + b.total, 0), byParty = {};
+      dues.forEach(d => { if (!byParty[d.party]) byParty[d.party] = { party: d.party, mobile: d.mobile, total: 0, docs: [] }; byParty[d.party].total += d.total; byParty[d.party].docs.push(d); });
+      window._groupedDues = Object.values(byParty);
+      showModal(`Outstanding Payment Notifications (${dues.length} Bills — ${fmt(totalDue)})`, `
+        <div class="bg-rose-50 border border-rose-200 rounded-xl p-3 flex flex-wrap justify-between items-center gap-2">
+          <div><b class="text-rose-800">Total Receivable: ${fmt(totalDue)}</b><div class="text-[11px] text-rose-600">UPI ID: <b>${esc(db.settings.upiId || 'Not set')}</b></div></div>
+          <button onclick="closeModal();switchTab('settings')" class="text-[11px] bg-white border border-rose-200 px-2.5 py-1 rounded-lg text-rose-700 font-medium">Edit UPI ID</button>
+        </div>
+        ${window._groupedDues.length ? `
+          <div class="grid sm:grid-cols-2 gap-2">
+            ${window._groupedDues.map((g, idx) => `<div class="border rounded-xl p-3 bg-slate-50 flex justify-between items-center gap-2"><div><div class="font-bold text-slate-900">${esc(g.party)}</div><div class="text-[11px] text-slate-500">${g.docs.length} bill(s) • <b class="text-rose-600">${fmt(g.total)}</b></div></div><button onclick="sendPartyConsolidatedWA(${idx})" class="bg-emerald-600 text-white px-2.5 py-1.5 rounded-lg text-[11px] font-semibold shrink-0"><i class="fa-brands fa-whatsapp mr-1"></i> Send Total</button></div>`).join('')}
+          </div>
+          <div class="overflow-x-auto border rounded-xl">
+            <table class="w-full text-left text-xs whitespace-nowrap"><thead class="bg-slate-50 uppercase text-slate-500"><tr><th class="px-3 py-2">Invoice #</th><th class="px-3 py-2">Customer</th><th class="px-3 py-2">Due Status</th><th class="px-3 py-2 text-right">Amount</th><th class="px-3 py-2 text-right">Notify / Mark Paid</th></tr></thead>
+            <tbody class="divide-y">${dues.map(d => `<tr><td class="px-3 py-2 font-semibold text-blue-600">${esc(d.docNo)}</td><td class="px-3 py-2">${esc(d.party)}<div class="text-[10px] text-slate-400">${esc(d.mobile || 'No mobile')}</div></td><td class="px-3 py-2">${d.overdueDays > 0 ? `<span class="px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 text-[10px] font-bold">Overdue ${d.overdueDays}d</span>` : `<span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-700 text-[10px]">Due ${d.dueDate}</span>`}</td><td class="px-3 py-2 text-right font-bold">${fmt(d.total)}</td><td class="px-3 py-2 text-right space-x-1"><button onclick="sendInvoiceReminder(${d.id},'wa')" class="bg-emerald-600 text-white px-2 py-1 rounded text-[11px]"><i class="fa-brands fa-whatsapp"></i></button><button onclick="sendInvoiceReminder(${d.id},'email')" class="bg-indigo-600 text-white px-2 py-1 rounded text-[11px]"><i class="fa-solid fa-envelope"></i></button><button onclick="sendInvoiceReminder(${d.id},'copy')" class="bg-slate-700 text-white px-2 py-1 rounded text-[11px]"><i class="fa-solid fa-copy"></i></button><button onclick="markInvoicePaid(${d.id})" class="bg-blue-600 text-white px-2 py-1 rounded text-[11px] font-semibold">Mark Paid</button></td></tr>`).join('')}</tbody></table>
+          </div>
+        ` : '<div class="text-center py-8 text-emerald-700 font-semibold"><i class="fa-solid fa-circle-check text-2xl block mb-1"></i>Koi pending payment nahi hai!</div>'}
+      `);
+    }
+    function sendPartyConsolidatedWA(idx) {
+      const g = window._groupedDues?.[idx]; if (!g) return;
+      const docNos = g.docs.map(x => x.docNo).join(', '), msg = buildDueReminderMsg({ party: g.party }, g.total, docNos);
+      window.open(`https://wa.me/${String(g.mobile || '').replace(/\D/g, '')}?text=${encodeURIComponent(msg)}`, '_blank');
+      addAudit('NOTIFY', 'Reminders', docNos, `Consolidated WhatsApp reminder to ${g.party} (${fmt(g.total)})`);
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(db));
+    }
+    function sendInvoiceReminder(saleId, channel) {
+      const doc = getPendingInvoices().find(x => x.id === saleId); if (!doc) return;
+      const msg = buildDueReminderMsg(doc);
+      if (channel === 'wa') window.open(`https://wa.me/${(doc.mobile || '').replace(/\D/g, '')}?text=${encodeURIComponent(msg)}`, '_blank');
+      else if (channel === 'email') window.location.href = `mailto:${doc.email || ''}?subject=${encodeURIComponent(`Payment Reminder: ${doc.docNo} (${fmt(doc.total)})`)}&body=${encodeURIComponent(msg)}`;
+      else { navigator.clipboard?.writeText(msg); alert('Reminder copied!'); }
+      addAudit('NOTIFY', 'Reminders', doc.docNo, `Sent ${channel.toUpperCase()} reminder to ${doc.party}`);
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(db));
+    }
+    function markInvoicePaid(saleId) {
+      const doc = db.sales.find(x => x.id === saleId); if (!doc) return;
+      doc.status = 'Paid'; doc.updatedAt = Date.now();
+      syncAccountingForDoc('sale', doc);
+      saveDB(`Marked ${doc.docNo} Paid (${fmt(doc.total)})`, 'UPDATE', 'Sales', doc.docNo);
+      openOutstandingModal();
+    }
+
+    // ===== SMART MERGE & PER-USER GOOGLE DRIVE + PC SYNC =====
+    function handleHeaderSync() {
+      if (googleAccessToken) smartSyncWithDrive(true);
+      else connectGoogleAccount(false);
+    }
+
+    function connectGoogleAccount(isLogin = false) {
+      if (!location.protocol.startsWith('http')) return alert('Google Login sirf live HTTPS URL (https://gkerp.netlify.app) par chalta hai. Offline demo ke liye "1-Click Quick Demo" use karein!');
+      if (typeof google === 'undefined' || !google.accounts?.oauth2) return alert('Google script load ho rahi hai, 2 second baad try karein.');
+      const clientId = (document.getElementById('setGoogleClientId')?.value?.trim() || db.settings.googleClientId || DEFAULT_GOOGLE_CLIENT_ID).replace(/^https?:\/\//i, '');
+      db.settings.googleClientId = clientId;
+      const client = google.accounts.oauth2.initTokenClient({
+        client_id: clientId,
+        scope: 'https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/userinfo.email https://www.googleapis.com/auth/userinfo.profile',
+        callback: async (resp) => {
+          if (resp.error) return alert('Google Login Error: ' + resp.error);
+          googleAccessToken = resp.access_token;
+          try {
+            const u = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', { headers: { Authorization: `Bearer ${googleAccessToken}` } }).then(r => r.json());
+            connectedGoogleEmail = u.email || '';
+            if (isLogin) {
+              activeUser = db.users.find(x => (x.email || '').toLowerCase() === (u.email || '').toLowerCase()) || { name: u.name || u.email, email: u.email, role: 'Admin', menuPermissions: [...ALL_MENU_PERMISSIONS] };
+              sessionStorage.setItem('gkerp_session_user', JSON.stringify(activeUser));
+              addAudit('LOGIN', 'Auth', '-', `${activeUser.name} logged in via Google`);
+              localStorage.setItem(STORAGE_KEY, JSON.stringify(db));
+              checkLoginState();
+            }
+          } catch {
+            if (isLogin) { activeUser = db.users[0]; sessionStorage.setItem('gkerp_session_user', JSON.stringify(activeUser)); checkLoginState(); }
+          }
+          updateSyncIndicators(connectedGoogleEmail ? `Synced` : 'Connected ✓', 'emerald');
+          await smartSyncWithDrive(false);
+        }
+      });
+      client.requestAccessToken({ prompt: isLogin ? 'select_account' : 'consent' });
+    }
+
+    function updateSyncIndicators(txt, color) {
+      const b = document.getElementById('googleConnBadge');
+      if (b) { b.textContent = connectedGoogleEmail || txt; b.className = `px-2 py-0.5 rounded-full text-[10px] bg-${color}-100 text-${color}-700`; }
+      const p = document.getElementById('headerSyncPill');
+      if (p) p.innerHTML = `<i class="fa-solid fa-rotate text-${color}-600"></i> <span class="hidden sm:inline">${esc(txt)}</span>`;
+    }
+
+    function mergeById(localArr = [], remoteArr = [], colName = '', deletedSet = new Set()) {
+      const map = new Map();
+      const apply = (arr) => arr.forEach(item => {
+        if (!item || item.id == null) return;
+        const idStr = String(item.id);
+        if (deletedSet.has(`${colName}:${idStr}`)) return;
+        const prev = map.get(idStr);
+        if (!prev || Number(item.updatedAt || 0) >= Number(prev.updatedAt || 0)) map.set(idStr, item);
+      });
+      apply(remoteArr); apply(localArr);
+      return Array.from(map.values()).sort((a, b) => Number(b.id) - Number(a.id));
+    }
+
+    function mergeDatabases(localDB, remoteDB) {
+      const allDel = [...(remoteDB._deleted || []), ...(localDB._deleted || [])], delSet = new Set(allDel.map(x => `${x.col}:${x.id}`));
+      const cols = ['products', 'parties', 'sales', 'purchases', 'leads', 'amcs', 'accounting', 'tickets', 'users', 'auditLogs'];
+      const merged = normalizeDB({ ...remoteDB, settings: { ...remoteDB.settings, ...localDB.settings } });
+      cols.forEach(k => { merged[k] = mergeById(localDB[k], remoteDB[k], k, delSet); });
+      merged._deleted = allDel.slice(0, 200);
+      merged.userBackupPrefs = { ...(remoteDB.userBackupPrefs || {}), ...(localDB.userBackupPrefs || {}) };
+      return merged;
+    }
+
+    async function findDriveBackupFile() {
+      const names = [getUserDriveFileName(), `ProLedger-Backup-${slug(db.settings.company)}-${slug(getUserKey())}.json`, 'ProLedger-ERP-Backup.json'];
+      for (const n of names) {
+        const s = await fetch(`https://www.googleapis.com/drive/v3/files?q=name='${n}' and trashed=false&fields=files(id,modifiedTime,name)`, { headers: { Authorization: `Bearer ${googleAccessToken}` } }).then(r => r.json());
+        if (s.files?.length) return s.files[0];
+      }
+      return null;
+    }
+
+    async function smartSyncWithDrive(manual = false) {
+      if (!googleAccessToken) return;
+      try {
+        const f = await findDriveBackupFile();
+        if (!f) {
+          if (getUserBackupPref().autoDriveBackup || manual) await backupToGoogleDrive(manual);
+          return;
+        }
+        const driveTime = new Date(f.modifiedTime).getTime(), lastSync = Number(db._lastSyncedDriveTime || 0);
+        if (driveTime > lastSync + 2000) {
+          const remoteDB = normalizeDB(await fetch(`https://www.googleapis.com/drive/v3/files/${f.id}?alt=media`, { headers: { Authorization: `Bearer ${googleAccessToken}` } }).then(r => r.json()));
+          if (localUnsynced) {
+            db = mergeDatabases(db, remoteDB);
+            db._lastSyncedDriveTime = driveTime;
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(db));
+            renderAll();
+            await backupToGoogleDrive(false);
+          } else {
+            db = remoteDB;
+            db._lastSyncedDriveTime = driveTime;
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(db));
+            renderAll();
+          }
+          const t = new Date().toLocaleTimeString();
+          updateSyncIndicators(`Synced ${t}`, 'emerald');
+          document.getElementById('backupSyncStatus').textContent = `Auto-Synced: ${t}`;
+          if (manual) alert('Google Drive se latest data sync ho gaya!');
+        } else if (localUnsynced && (getUserBackupPref().autoDriveBackup || manual)) {
+          await backupToGoogleDrive(manual);
+        } else if (manual) {
+          alert('Data pehle se up-to-date hai ✓');
+        }
+      } catch (e) { console.error(e); if (manual) alert('Sync fail: Dobara Connect Google karein.'); }
+    }
+
+    async function backupToGoogleDrive(showAlert = false) {
+      if (!googleAccessToken) { if (showAlert) alert('Pehle Connect / Sync Google karein.'); return; }
+      try {
+        const name = getUserDriveFileName();
+        const s = await fetch(`https://www.googleapis.com/drive/v3/files?q=name='${name}' and trashed=false&fields=files(id,modifiedTime)`, { headers: { Authorization: `Bearer ${googleAccessToken}` } }).then(r => r.json());
+        const f = s.files?.[0];
+        if (f && new Date(f.modifiedTime).getTime() > Number(db._lastSyncedDriveTime || 0) + 2000) {
+          const remoteDB = normalizeDB(await fetch(`https://www.googleapis.com/drive/v3/files/${f.id}?alt=media`, { headers: { Authorization: `Bearer ${googleAccessToken}` } }).then(r => r.json()));
+          db = mergeDatabases(db, remoteDB);
+          renderAll();
+        }
+        const form = new FormData();
+        form.append('metadata', new Blob([JSON.stringify({ name, mimeType: 'application/json' })], { type: 'application/json' }));
+        form.append('file', new Blob([JSON.stringify(db, null, 2)], { type: 'application/json' }));
+        const url = f ? `https://www.googleapis.com/upload/drive/v3/files/${f.id}?uploadType=multipart` : `https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart`;
+        const res = await fetch(url, { method: f ? 'PATCH' : 'POST', headers: { Authorization: `Bearer ${googleAccessToken}` }, body: form });
+        if (!res.ok) throw new Error();
+        db._lastSyncedDriveTime = Date.now();
+        localUnsynced = false;
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(db));
+        const t = new Date().toLocaleTimeString();
+        document.getElementById('backupSyncStatus').textContent = `Drive Synced: ${t}`;
+        updateSyncIndicators(`Synced ${t}`, 'emerald');
+        if (showAlert) alert(`Google Drive par "${name}" sync ho gayi!`);
+      } catch {
+        updateSyncIndicators('Tap to Sync', 'amber');
+        if (showAlert) alert('Drive sync fail: Dobara Connect Google karein.');
+      }
+    }
+
+    async function restoreFromGoogleDrive() {
+      if (!googleAccessToken) return alert('Pehle Connect / Sync Google karein.');
+      const f = await findDriveBackupFile();
+      if (!f) return alert(`Drive par "${getUserDriveFileName()}" nahi mili.`);
+      if (!confirm(`Force Pull "${f.name}" (${new Date(f.modifiedTime).toLocaleString()})?`)) return;
+      db = normalizeDB(await fetch(`https://www.googleapis.com/drive/v3/files/${f.id}?alt=media`, { headers: { Authorization: `Bearer ${googleAccessToken}` } }).then(r => r.json()));
+      db._lastSyncedDriveTime = new Date(f.modifiedTime).getTime();
+      localUnsynced = false;
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(db));
+      addAudit('BACKUP', 'Settings', 'Drive', `Restored ${f.name}`);
+      renderAll();
+      alert('Restored!');
+    }
+
+    window.addEventListener('focus', () => { if (googleAccessToken && activeUser) smartSyncWithDrive(false); });
+
+    // Per-User PC File Backup
+    function openHandleDB() { return new Promise((res, rej) => { const r = indexedDB.open('gkerp_pc_sync', 1); r.onupgradeneeded = () => r.result.createObjectStore('handles'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); }
+    async function restorePcHandleFromIDB() { try { const idb = await openHandleDB(); const req = idb.transaction('handles', 'readonly').objectStore('handles').get('backupFile_' + getUserKey()); req.onsuccess = () => { pcFileHandle = req.result || null; const b = document.getElementById('pcConnBadge'); if (b) b.textContent = pcFileHandle ? pcFileHandle.name : 'No File Linked'; }; } catch {} }
+    async function selectPcBackupFile() {
+      if (!window.showSaveFilePicker) return alert('Ye feature Desktop Chrome/Edge par chalta hai.');
+      try {
+        pcFileHandle = await window.showSaveFilePicker({ suggestedName: getUserDriveFileName(), types: [{ description: 'JSON', accept: { 'application/json': ['.json'] } }] });
+        const idb = await openHandleDB(); idb.transaction('handles', 'readwrite').objectStore('handles').put(pcFileHandle, 'backupFile_' + getUserKey());
+        getUserBackupPref().autoPcBackup = true; document.getElementById('setAutoPc').checked = true; document.getElementById('pcConnBadge').textContent = pcFileHandle.name;
+        await backupToPcFile(true);
+      } catch {}
+    }
+    async function backupToPcFile(ask = false) {
+      if (!pcFileHandle) { if (ask) alert('Pehle Select PC File karein.'); return; }
+      let perm = await pcFileHandle.queryPermission({ mode: 'readwrite' });
+      if (perm !== 'granted' && ask) perm = await pcFileHandle.requestPermission({ mode: 'readwrite' });
+      if (perm !== 'granted') return;
+      const w = await pcFileHandle.createWritable(); await w.write(JSON.stringify(db, null, 2)); await w.close();
+      document.getElementById('backupSyncStatus').textContent = `PC (${pcFileHandle.name}): ${new Date().toLocaleTimeString()}`;
+      if (ask) alert(`PC file "${pcFileHandle.name}" mein backup save ho gaya!`);
+    }
+    function toggleAutoBackupSetting() {
+      const pref = getUserBackupPref(); pref.autoDriveBackup = document.getElementById('setAutoDrive').checked; pref.autoPcBackup = document.getElementById('setAutoPc').checked;
+      db.settings.googleClientId = document.getElementById('setGoogleClientId').value.trim().replace(/^https?:\/\//i, '');
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(db));
+    }
+
+    // ===== CORE RENDER & SYNC =====
+    function handleGlobalSearch(q) {
+      currentGlobalQuery = (q || '').trim().toLowerCase();
+      document.getElementById('globalSearch').value = q;
+      const m = document.getElementById('mobileGlobalSearch'); if (m && m.value !== q) m.value = q;
+      document.getElementById('clearSearchBtn').classList.toggle('hidden', !currentGlobalQuery);
+      document.getElementById('dashSearchBadge').classList.toggle('hidden', !currentGlobalQuery);
+      document.getElementById('invSearch').value = currentGlobalQuery;
+      document.getElementById('salesSearch').value = currentGlobalQuery;
+      document.getElementById('purchSearch').value = currentGlobalQuery;
+      renderDashboard(); renderInventory(); renderSales(); renderPurchase();
+    }
+    function clearGlobalSearch() { handleGlobalSearch(''); }
+
+    function renderAll() {
+      document.getElementById('sidebarCompanyName').textContent = db.settings.company || 'GkERP';
+      document.getElementById('headerGSTIN').textContent = 'GSTIN: ' + (db.settings.gstin || '-');
+      renderDashboard(); renderInventory(); renderSales(); renderPurchase(); renderCRM(); renderAccounting(); renderTickets(); renderParties(); loadSettingsForm();
+      if (document.getElementById('tab-reports').classList.contains('active')) renderReport(currentReportType);
+      if (document.getElementById('tab-audit').classList.contains('active')) renderAuditTab();
+    }
+
+    function getStockMult(mode, type) { return mode === 'sale' ? (['Invoice', 'Delivery'].includes(type) ? -1 : (type === 'Sales Return' ? 1 : 0)) : (type === 'Purchase Bill' ? 1 : (type === 'Purchase Return' ? -1 : 0)); }
+    function applyStockDelta(mode, type, items, revert = false) {
+      const m = getStockMult(mode, type) * (revert ? -1 : 1); if (!m) return;
+      (items || []).forEach(it => { const p = it.id && db.products.find(x => x.id === it.id); if (p) { p.stock = Number(p.stock) + m * (Number(it.qty) || 0); p.updatedAt = Date.now(); } });
+    }
+    function syncAccountingForDoc(mode, doc) {
+      const ref = `${mode}-${doc.id}`;
+      db.accounting = db.accounting.filter(a => a.autoRef !== ref);
+      if (doc.status !== 'Paid') return;
+      if (mode === 'sale' && ['Quotation', 'Sales Order', 'Delivery'].includes(doc.type)) return;
+      if (mode === 'purchase' && doc.type === 'Purchase Order') return;
+      const isIn = (mode === 'sale' && ['Invoice', 'Debit Note'].includes(doc.type)) || (mode === 'purchase' && doc.type === 'Purchase Return');
+      db.accounting.unshift({ id: Date.now() + Math.floor(Math.random() * 100), updatedAt: Date.now(), autoRef: ref, date: doc.date, book: 'Bank', ledger: `${doc.type} ${doc.docNo} (${doc.party})`, mode: 'Paid', debit: isIn ? 0 : doc.total, credit: isIn ? doc.total : 0 });
+    }
+
+    // 1. DASHBOARD
+    function renderDashboard() {
+      const sTot = db.sales.filter(s => ['Invoice', 'Delivery', 'Debit Note'].includes(s.type)).reduce((a, b) => a + b.total, 0) - db.sales.filter(s => ['Credit Note', 'Sales Return'].includes(s.type)).reduce((a, b) => a + b.total, 0);
+      const pTot = db.purchases.filter(p => p.type === 'Purchase Bill').reduce((a, b) => a + b.total, 0) - db.purchases.filter(p => p.type === 'Purchase Return').reduce((a, b) => a + b.total, 0);
+      const exp = db.accounting.filter(a => !a.autoRef).reduce((a, b) => a + b.debit, 0);
+      const stk = db.products.reduce((a, b) => a + b.buyPrice * Math.max(0, b.stock), 0);
+      const low = db.products.filter(p => p.stock <= p.alertQty), dues = getPendingInvoices(), dueAmt = dues.reduce((a, b) => a + b.total, 0);
+
+      document.getElementById('dashSales').textContent = fmt(sTot);
+      document.getElementById('dashSalesCount').textContent = `${db.sales.length} sale docs`;
+      document.getElementById('dashPurchase').textContent = fmt(pTot);
+      document.getElementById('dashPurchaseCount').textContent = `${db.purchases.length} purch docs`;
+      document.getElementById('dashProfit').textContent = fmt(sTot - pTot - exp);
+      document.getElementById('dashReceivable').textContent = fmt(dueAmt);
+      document.getElementById('dashDueCount').textContent = `${dues.length} pending — Notify`;
+      document.getElementById('headerDuesBtn').innerHTML = `<i class="fa-solid fa-bell"></i> <span>Dues (${dues.length})</span>`;
+      document.getElementById('dashStockVal').textContent = fmt(stk);
+      document.getElementById('dashLowStock').textContent = `${low.length} low stock`;
+
+      let rec = [...db.sales.map(s => ({ ...s, mode: 'sale' })), ...db.purchases.map(p => ({ ...p, mode: 'purchase' }))].sort((a, b) => b.date.localeCompare(a.date));
+      if (currentGlobalQuery) rec = rec.filter(r => (r.docNo + r.party + (r.po || '') + (r.eInvoice?.irn || '') + (r.eWayBill?.ewbNo || '')).toLowerCase().includes(currentGlobalQuery));
+      else rec = rec.slice(0, 8);
+      document.getElementById('dashRecentTable').innerHTML = rec.map(r => `<tr class="hover:bg-slate-50 cursor-pointer" onclick="openDocDetail('${r.mode}',${r.id})"><td class="px-4 py-2 font-semibold text-blue-600 underline">${esc(r.docNo)}</td><td class="px-4 py-2">${r.type}</td><td class="px-4 py-2">${esc(r.party)}</td><td class="px-4 py-2 text-slate-500">${r.date}</td><td class="px-4 py-2 text-right font-semibold">${fmt(r.total)}</td><td class="px-4 py-2"><span class="px-2 py-0.5 rounded-full text-[10px] ${r.status==='Paid'?'bg-emerald-100 text-emerald-700':'bg-rose-100 text-rose-700'}">${r.status}</span></td></tr>`).join('') || '<tr><td colspan="6" class="p-4 text-center text-slate-400">No records</td></tr>';
+
+      const needEwb = db.sales.filter(s => s.type === 'Invoice' && s.total >= 50000 && !s.eWayBill);
+      const alerts = [
+        ...dues.map(d => `<div class="p-2 rounded-lg bg-rose-50 border border-rose-200 text-rose-800 flex justify-between items-center gap-2"><span><i class="fa-solid fa-bell mr-1"></i> <b>${esc(d.party)}</b> (${esc(d.docNo)}): <b>${fmt(d.total)}</b></span><button onclick="sendInvoiceReminder(${d.id},'wa')" class="bg-emerald-600 text-white px-2 py-0.5 rounded text-[10px] shrink-0">Remind</button></div>`),
+        ...needEwb.map(s => `<div class="p-2 rounded-lg bg-indigo-50 border border-indigo-200 text-indigo-800 cursor-pointer" onclick="openEwbModal('sale',${s.id})"><i class="fa-solid fa-truck mr-1"></i> E-Way Bill Pending (≥₹50k): <b>${esc(s.docNo)}</b></div>`),
+        ...low.map(p => `<div class="p-2 rounded-lg bg-amber-50 border border-amber-200 text-amber-800">Low Stock: <b>${esc(p.name)}</b> (${p.stock})</div>`)
+      ];
+      document.getElementById('dashAlertsBox').innerHTML = alerts.join('') || '<p class="text-slate-400">All payments &amp; GST up to date.</p>';
+    }
+
+    // 2. INVENTORY
+    function renderInventory() {
+      const q = (document.getElementById('invSearch').value || '').toLowerCase(), cat = document.getElementById('invCatFilter').value, low = document.getElementById('invLowFilter').checked;
+      const cats = [...new Set(db.products.map(p => p.category))], sel = document.getElementById('invCatFilter');
+      sel.innerHTML = `<option value="">All Categories</option>` + cats.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join(''); sel.value = cat;
+      const rows = db.products.filter(p => (!q || (p.name + p.sku + p.brand).toLowerCase().includes(q)) && (!cat || p.category === cat) && (!low || p.stock <= p.alertQty));
+      document.getElementById('inventoryTable').innerHTML = rows.map(p => {
+        const margin = p.buyPrice ? (((p.sellPrice - p.buyPrice) / p.buyPrice) * 100).toFixed(1) : 0;
+        return `<tr class="hover:bg-slate-50"><td class="px-3 py-2 font-mono">${esc(p.sku)}</td><td class="px-3 py-2 font-medium">${esc(p.name)}</td><td class="px-3 py-2">${esc(p.category)} • ${esc(p.brand)}</td><td class="px-3 py-2">${esc(p.hsn)} <b class="text-blue-600">${p.gst}%</b></td><td class="px-3 py-2 text-right">${fmt(p.buyPrice)}</td><td class="px-3 py-2 text-right font-semibold">${fmt(p.sellPrice)} <span class="text-[10px] text-emerald-600">(${margin}%)</span></td><td class="px-3 py-2 text-center"><span class="px-2 py-0.5 rounded-full text-[11px] ${p.stock<=p.alertQty?'bg-rose-100 text-rose-700':'bg-emerald-100 text-emerald-700'}">${p.stock}</span></td><td class="px-3 py-2 text-right space-x-2"><button onclick="openProductModal(${p.id})" class="text-blue-600"><i class="fa-solid fa-pen"></i></button><button onclick="deleteProduct(${p.id})" class="text-rose-600"><i class="fa-solid fa-trash"></i></button></td></tr>`;
+      }).join('');
+    }
+    function openProductModal(id = null) {
+      const p = id ? db.products.find(x => x.id === id) : { sku: 'BAR-' + Math.floor(1000 + Math.random() * 9000), name: '', category: 'General', brand: '', hsn: '8471', gst: 18, buyPrice: 0, sellPrice: 0, stock: 0, alertQty: 5 };
+      showModal(id ? 'Edit Product' : 'Add Product', `<div class="grid grid-cols-2 gap-2.5"><div><label class="font-medium block mb-1">SKU</label><input id="pSku" value="${esc(p.sku)}" class="w-full border rounded-lg px-2.5 py-1.5" /></div><div><label class="font-medium block mb-1">Name *</label><input id="pName" value="${esc(p.name)}" class="w-full border rounded-lg px-2.5 py-1.5" /></div><div><label class="font-medium block mb-1">Category</label><input id="pCat" value="${esc(p.category)}" class="w-full border rounded-lg px-2.5 py-1.5" /></div><div><label class="font-medium block mb-1">Brand</label><input id="pBrand" value="${esc(p.brand)}" class="w-full border rounded-lg px-2.5 py-1.5" /></div><div><label class="font-medium block mb-1">HSN</label><input id="pHsn" value="${esc(p.hsn)}" class="w-full border rounded-lg px-2.5 py-1.5" /></div><div><label class="font-medium block mb-1">GST %</label><input id="pGst" type="number" value="${p.gst}" class="w-full border rounded-lg px-2.5 py-1.5" /></div><div><label class="font-medium block mb-1">Buy Price</label><input id="pBuy" type="number" value="${p.buyPrice}" class="w-full border rounded-lg px-2.5 py-1.5" /></div><div><label class="font-medium block mb-1">Sell Price</label><input id="pSell" type="number" value="${p.sellPrice}" class="w-full border rounded-lg px-2.5 py-1.5" /></div><div><label class="font-medium block mb-1">Stock</label><input id="pStock" type="number" value="${p.stock}" class="w-full border rounded-lg px-2.5 py-1.5" /></div><div><label class="font-medium block mb-1">Alert Qty</label><input id="pAlert" type="number" value="${p.alertQty}" class="w-full border rounded-lg px-2.5 py-1.5" /></div></div><button onclick="saveProduct(${id || 'null'})" class="w-full bg-blue-600 text-white py-2 rounded-lg font-medium mt-2">Save Product</button>`);
+    }
+    function saveProduct(id) {
+      const obj = { id: id || Date.now(), updatedAt: Date.now(), sku: document.getElementById('pSku').value.trim(), name: document.getElementById('pName').value.trim(), category: document.getElementById('pCat').value.trim(), brand: document.getElementById('pBrand').value.trim(), hsn: document.getElementById('pHsn').value.trim(), gst: Number(document.getElementById('pGst').value) || 0, buyPrice: Number(document.getElementById('pBuy').value) || 0, sellPrice: Number(document.getElementById('pSell').value) || 0, stock: Number(document.getElementById('pStock').value) || 0, alertQty: Number(document.getElementById('pAlert').value) || 5 };
+      if (!obj.name) return alert('Name required');
+      if (id) db.products[db.products.findIndex(x => x.id === id)] = obj; else db.products.unshift(obj);
+      closeModal(); saveDB(`Product: ${obj.name}`, id ? 'UPDATE' : 'CREATE', 'Inventory', obj.sku);
+    }
+    function deleteProduct(id) { if (!confirm('Delete product?')) return; const p = db.products.find(x => x.id === id); db.products = db.products.filter(x => x.id !== id); markDeleted('products', id); saveDB(`Deleted product ${p?.name}`, 'DELETE', 'Inventory', p?.sku); }
+
+    // 3 & 4. SALES & PURCHASE + E-INVOICE + EWB
+    function setSalesFilter(f) { currentSalesFilter = f; document.querySelectorAll('.sales-chip').forEach(b => b.className = b.textContent.trim() === f ? 'sales-chip px-3 py-1.5 rounded-lg bg-blue-600 text-white font-medium' : 'sales-chip px-3 py-1.5 rounded-lg bg-white border'); renderSales(); }
+    function setPurchaseFilter(f) { currentPurchFilter = f; document.querySelectorAll('.purch-chip').forEach(b => b.className = b.textContent.trim() === f ? 'purch-chip px-3 py-1.5 rounded-lg bg-blue-600 text-white font-medium' : 'purch-chip px-3 py-1.5 rounded-lg bg-white border'); renderPurchase(); }
+
+    function renderSales() {
+      const q = (document.getElementById('salesSearch').value || '').toLowerCase();
+      const rows = db.sales.filter(s => (currentSalesFilter === 'All' || s.type === currentSalesFilter) && (!q || (s.docNo + s.party + (s.serial || '') + (s.po || '') + (s.eInvoice?.irn || '') + (s.eWayBill?.ewbNo || '')).toLowerCase().includes(q)));
+      document.getElementById('salesTable').innerHTML = rows.map(s => `
+        <tr class="hover:bg-slate-50 cursor-pointer" onclick="openDocDetail('sale',${s.id})">
+          <td class="px-3 py-2"><div class="font-semibold text-blue-600 underline">${esc(s.docNo)}</div><div class="text-[10px] text-slate-500">${s.type}</div></td>
+          <td class="px-3 py-2"><div class="font-medium">${esc(s.party)}</div><div class="text-[10px] text-slate-400">${esc(s.gstin || s.mobile || '')}</div></td>
+          <td class="px-3 py-2"><div>${s.date}</div><div class="text-[10px] text-slate-400">Due: ${s.dueDate || s.date}</div></td>
+          <td class="px-3 py-2 space-x-1" onclick="event.stopPropagation()">
+            <button onclick="openEInvoiceModal(${s.id})" class="px-2 py-0.5 rounded text-[10px] font-semibold ${s.eInvoice ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-600'}">${s.eInvoice ? 'IRN ✓' : '+ E-Inv'}</button>
+            <button onclick="openEwbModal('sale',${s.id})" class="px-2 py-0.5 rounded text-[10px] font-semibold ${s.eWayBill ? 'bg-indigo-100 text-indigo-700' : 'bg-slate-100 text-slate-600'}">${s.eWayBill ? 'EWB ✓' : '+ EWB'}</button>
+          </td>
+          <td class="px-3 py-2 text-right">${fmt(s.taxable)}<div class="text-[10px] text-slate-400">+${fmt(s.gstAmt)} GST</div></td>
+          <td class="px-3 py-2 text-right font-bold">${fmt(s.total)}</td>
+          <td class="px-3 py-2" onclick="event.stopPropagation()">
+            <span class="px-2 py-0.5 rounded-full text-[10px] ${s.status==='Paid'?'bg-emerald-100 text-emerald-700':'bg-rose-100 text-rose-700'}">${s.status}</span>
+            ${s.status !== 'Paid' ? `<button onclick="sendInvoiceReminder(${s.id},'wa')" class="ml-1 px-1.5 py-0.5 rounded bg-rose-600 text-white text-[10px]">Remind</button>` : ''}
+          </td>
+          <td class="px-3 py-2 text-right space-x-2 text-sm" onclick="event.stopPropagation()">
+            <button onclick="openDocDetail('sale',${s.id})" class="text-blue-600"><i class="fa-solid fa-eye"></i></button>
+            <button onclick="openDocBuilder('sale','${s.type}',${s.id})" class="text-amber-600"><i class="fa-solid fa-pen-to-square"></i></button>
+            <button onclick="shareWhatsApp('sale',${s.id})" class="text-emerald-600"><i class="fa-brands fa-whatsapp"></i></button>
+          </td>
+        </tr>`).join('') || '<tr><td colspan="8" class="p-6 text-center text-slate-400">No sale records</td></tr>';
+    }
+
+    function renderPurchase() {
+      const q = (document.getElementById('purchSearch').value || '').toLowerCase();
+      const rows = db.purchases.filter(p => (currentPurchFilter === 'All' || p.type === currentPurchFilter) && (!q || (p.docNo + p.party + (p.po || '') + (p.eWayBill?.ewbNo || '')).toLowerCase().includes(q)));
+      document.getElementById('purchaseTable').innerHTML = rows.map(p => `
+        <tr class="hover:bg-slate-50 cursor-pointer" onclick="openDocDetail('purchase',${p.id})">
+          <td class="px-3 py-2"><div class="font-semibold text-blue-600 underline">${esc(p.docNo)}</div><div class="text-[10px] text-slate-500">${p.type}</div></td>
+          <td class="px-3 py-2 font-medium">${esc(p.party)}</td>
+          <td class="px-3 py-2"><div>${p.date}</div><div class="text-[10px] text-slate-400">Bill: ${esc(p.po || '-')}</div></td>
+          <td class="px-3 py-2" onclick="event.stopPropagation()"><button onclick="openEwbModal('purchase',${p.id})" class="px-2 py-0.5 rounded text-[10px] font-semibold ${p.eWayBill ? 'bg-indigo-100 text-indigo-700' : 'bg-slate-100 text-slate-600'}">${p.eWayBill ? 'EWB ✓' : '+ EWB'}</button></td>
+          <td class="px-3 py-2 text-right font-bold">${fmt(p.total)}</td>
+          <td class="px-3 py-2"><span class="px-2 py-0.5 rounded-full text-[10px] ${p.status==='Paid'?'bg-emerald-100 text-emerald-700':'bg-amber-100 text-amber-700'}">${p.status}</span></td>
+          <td class="px-3 py-2 text-right space-x-2 text-sm" onclick="event.stopPropagation()">
+            <button onclick="openDocDetail('purchase',${p.id})" class="text-blue-600"><i class="fa-solid fa-eye"></i></button>
+            <button onclick="openDocBuilder('purchase','${p.type}',${p.id})" class="text-amber-600"><i class="fa-solid fa-pen-to-square"></i></button>
+          </td>
+        </tr>`).join('') || '<tr><td colspan="7" class="p-6 text-center text-slate-400">No purchase records</td></tr>';
+    }
+
+    function openEInvoiceModal(saleId) {
+      const doc = db.sales.find(x => x.id === saleId); if (!doc) return;
+      const e = doc.eInvoice || { irn: '', ackNo: '', ackDate: doc.date, supplyType: 'B2B' };
+      showModal(`E-Invoice (GST IRP) — ${doc.docNo}`, `
+        <div class="bg-blue-50 border border-blue-200 rounded-xl p-3 text-[11px] text-blue-900">Govt Portal (einvoice1.gst.gov.in) ke liye <b>Export Govt IRP JSON</b> dabayein, ya offline/demo QR ke liye <b>Generate Demo IRN</b> use karein.</div>
+        <div class="grid sm:grid-cols-2 gap-3 text-xs">
+          <div class="sm:col-span-2"><label class="font-medium block mb-1">IRN (64-Char Hash)</label><div class="flex gap-2"><input id="einvIrn" value="${esc(e.irn)}" class="w-full border rounded-lg px-2.5 py-2 font-mono text-[11px]" /><button type="button" onclick="genDemoIRN()" class="bg-slate-800 text-white px-3 rounded-lg shrink-0">Generate Demo IRN</button></div></div>
+          <div><label class="font-medium block mb-1">Ack No</label><input id="einvAck" value="${esc(e.ackNo)}" class="w-full border rounded-lg px-2.5 py-2" /></div>
+          <div><label class="font-medium block mb-1">Ack Date</label><input id="einvDate" type="date" value="${e.ackDate || doc.date}" class="w-full border rounded-lg px-2.5 py-2" /></div>
+          <div><label class="font-medium block mb-1">Supply Type</label><select id="einvSup" class="w-full border rounded-lg px-2.5 py-2"><option ${e.supplyType==='B2B'?'selected':''}>B2B</option><option ${e.supplyType==='SEZWP'?'selected':''}>SEZWP</option><option ${e.supplyType==='EXPWP'?'selected':''}>EXPWP</option></select></div>
+        </div>
+        <div class="flex flex-wrap gap-2 pt-2">
+          <button onclick="saveEInvoice(${doc.id})" class="bg-blue-600 text-white px-4 py-2 rounded-lg font-semibold">Save E-Invoice</button>
+          <button onclick="exportGovtEInvJSON(${doc.id})" class="bg-emerald-600 text-white px-4 py-2 rounded-lg font-semibold"><i class="fa-solid fa-file-code mr-1"></i> Export Govt IRP JSON</button>
+        </div>
+      `);
+    }
+    function genDemoIRN() { const h = '0123456789abcdef'; let r = ''; for (let i = 0; i < 64; i++) r += h[Math.floor(Math.random() * 16)]; document.getElementById('einvIrn').value = r; document.getElementById('einvAck').value = '1126' + Math.floor(10000000000 + Math.random() * 89999999999); }
+    function saveEInvoice(saleId) {
+      const doc = db.sales.find(x => x.id === saleId); if (!doc) return;
+      const irn = document.getElementById('einvIrn').value.trim(); if (!irn) return alert('IRN required');
+      doc.eInvoice = { irn, ackNo: document.getElementById('einvAck').value.trim(), ackDate: document.getElementById('einvDate').value, supplyType: document.getElementById('einvSup').value };
+      doc.updatedAt = Date.now();
+      saveDB(`E-Invoice IRN linked to ${doc.docNo}`, 'GENERATE', 'E-Invoice', doc.docNo); openDocDetail('sale', doc.id);
+    }
+    function exportGovtEInvJSON(saleId) {
+      const doc = db.sales.find(x => x.id === saleId); if (!doc) return;
+      const payload = [{ Version: "1.1", TranDtls: { TaxSch: "GST", SupTyp: document.getElementById('einvSup')?.value || "B2B", RegRev: "N" }, DocDtls: { Typ: doc.type === 'Credit Note' ? 'CRN' : doc.type === 'Debit Note' ? 'DBN' : 'INV', No: doc.docNo, Dt: doc.date.split('-').reverse().join('/') }, SellerDtls: { Gstin: db.settings.gstin || "06AAACB1234F1Z5", LglNm: db.settings.company, Addr1: db.settings.address, Loc: "India", Pin: 122052, Stcd: (db.settings.gstin || "06").slice(0, 2) }, BuyerDtls: { Gstin: doc.gstin || "URP", LglNm: doc.party, Pos: (doc.gstin || db.settings.gstin || "06").slice(0, 2), Addr1: doc.address || "India", Loc: "India", Pin: 122052, Stcd: (doc.gstin || "06").slice(0, 2) }, ItemList: (doc.items || []).map((it, i) => { const ass = (Number(it.qty) || 1) * (Number(it.price) || 0), gstRt = Number(it.gst) || 0, tax = ass * gstRt / 100, isInter = doc.supplyScope === 'Inter'; return { SlNo: String(i + 1), PrdDesc: it.name, IsServc: "N", HsnCd: it.hsn || "8471", Qty: Number(it.qty) || 1, Unit: "NOS", UnitPrice: Number(it.price) || 0, TotAmt: ass, AssAmt: ass, GstRt: gstRt, IgstAmt: isInter ? tax : 0, CgstAmt: isInter ? 0 : tax / 2, SgstAmt: isInter ? 0 : tax / 2, TotItemVal: ass + tax }; }), ValDtls: { AssVal: doc.taxable, CgstVal: doc.cgst || 0, SgstVal: doc.sgst || 0, IgstVal: doc.igst || 0, TotInvVal: doc.total } }];
+      const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' })); a.download = `EInvoice-IRP-${doc.docNo}.json`; a.click();
+    }
+
+    function openEwbModal(mode, id) {
+      const doc = (mode === 'sale' ? db.sales : db.purchases).find(x => x.id === id); if (!doc) return;
+      const w = doc.eWayBill || { ewbNo: '', date: doc.date, validUpto: '', mode: 'Road', vehicleNo: '', transporter: '', transId: '', distance: 50, subType: 'Supply' };
+      showModal(`E-Way Bill (EWB-01) — ${doc.docNo}`, `
+        <div class="grid sm:grid-cols-2 gap-3 text-xs">
+          <div class="sm:col-span-2"><label class="font-medium block mb-1">12-Digit EWB No</label><div class="flex gap-2"><input id="ewbNo" value="${esc(w.ewbNo)}" class="w-full border rounded-lg px-2.5 py-2 font-mono" /><button type="button" onclick="genDemoEwb()" class="bg-slate-800 text-white px-3 rounded-lg shrink-0">Generate Demo EWB</button></div></div>
+          <div><label class="font-medium block mb-1">EWB Date</label><input id="ewbDate" type="date" value="${w.date || doc.date}" class="w-full border rounded-lg px-2.5 py-2" /></div>
+          <div><label class="font-medium block mb-1">Distance (KM)</label><input id="ewbDist" type="number" value="${w.distance || 50}" onchange="calcEwbValid()" class="w-full border rounded-lg px-2.5 py-2" /></div>
+          <div><label class="font-medium block mb-1">Valid Upto</label><input id="ewbValid" type="date" value="${w.validUpto || calcValidDate(w.date || doc.date, w.distance || 50)}" class="w-full border rounded-lg px-2.5 py-2" /></div>
+          <div><label class="font-medium block mb-1">Mode</label><select id="ewbMode" class="w-full border rounded-lg px-2.5 py-2"><option ${w.mode==='Road'?'selected':''}>Road</option><option ${w.mode==='Rail'?'selected':''}>Rail</option><option ${w.mode==='Air'?'selected':''}>Air</option><option ${w.mode==='Ship'?'selected':''}>Ship</option></select></div>
+          <div><label class="font-medium block mb-1">Vehicle No</label><input id="ewbVeh" value="${esc(w.vehicleNo)}" class="w-full border rounded-lg px-2.5 py-2 uppercase" /></div>
+          <div><label class="font-medium block mb-1">Transporter Name</label><input id="ewbTrans" value="${esc(w.transporter)}" class="w-full border rounded-lg px-2.5 py-2" /></div>
+          <div><label class="font-medium block mb-1">Transporter ID</label><input id="ewbTransId" value="${esc(w.transId)}" class="w-full border rounded-lg px-2.5 py-2 uppercase" /></div>
+          <div><label class="font-medium block mb-1">Sub-Type</label><select id="ewbSub" class="w-full border rounded-lg px-2.5 py-2"><option ${w.subType==='Supply'?'selected':''}>Supply</option><option ${w.subType==='Export'?'selected':''}>Export</option><option ${w.subType==='Job Work'?'selected':''}>Job Work</option></select></div>
+        </div>
+        <div class="flex flex-wrap gap-2 pt-2">
+          <button onclick="saveEwb('${mode}',${doc.id})" class="bg-indigo-600 text-white px-4 py-2 rounded-lg font-semibold">Save EWB</button>
+          <button onclick="printEwbSlip('${mode}',${doc.id})" class="bg-slate-800 text-white px-4 py-2 rounded-lg font-semibold"><i class="fa-solid fa-print mr-1"></i> Print EWB-01</button>
+          <button onclick="exportGovtEwbJSON('${mode}',${doc.id})" class="bg-emerald-600 text-white px-4 py-2 rounded-lg font-semibold">Export NIC JSON</button>
+        </div>
+      `);
+    }
+    function calcValidDate(dt, km) { const d = new Date(dt || Date.now()); d.setDate(d.getDate() + Math.max(1, Math.ceil((Number(km) || 1) / 200))); return d.toISOString().split('T')[0]; }
+    function calcEwbValid() { document.getElementById('ewbValid').value = calcValidDate(document.getElementById('ewbDate').value, document.getElementById('ewbDist').value); }
+    function genDemoEwb() { document.getElementById('ewbNo').value = '3110' + Math.floor(10000000 + Math.random() * 89999999); calcEwbValid(); }
+    function saveEwb(mode, id) {
+      const doc = (mode === 'sale' ? db.sales : db.purchases).find(x => x.id === id); if (!doc) return;
+      const ewbNo = document.getElementById('ewbNo').value.trim(); if (!ewbNo) return alert('EWB No required');
+      doc.eWayBill = { ewbNo, date: document.getElementById('ewbDate').value, validUpto: document.getElementById('ewbValid').value, mode: document.getElementById('ewbMode').value, vehicleNo: document.getElementById('ewbVeh').value.trim().toUpperCase(), transporter: document.getElementById('ewbTrans').value.trim(), transId: document.getElementById('ewbTransId').value.trim().toUpperCase(), distance: Number(document.getElementById('ewbDist').value) || 0, subType: document.getElementById('ewbSub').value };
+      doc.updatedAt = Date.now();
+      saveDB(`E-Way Bill ${ewbNo} saved for ${doc.docNo}`, 'GENERATE', 'E-Way Bill', doc.docNo); openDocDetail(mode, doc.id);
+    }
+    function printEwbSlip(mode, id) {
+      const doc = (mode === 'sale' ? db.sales : db.purchases).find(x => x.id === id); if (!doc) return;
+      const w = doc.eWayBill || { ewbNo: document.getElementById('ewbNo')?.value || 'DRAFT', date: doc.date, validUpto: '-', mode: 'Road', vehicleNo: '-', transporter: '-', transId: '-', distance: 0, subType: 'Supply' };
+      document.getElementById('printArea').innerHTML = `<div class="invoice-sheet p-6 text-xs border border-slate-400"><div class="flex justify-between border-b-2 border-black pb-3 mb-4"><div><h1 class="text-xl font-extrabold">FORM GST EWB-01</h1><p>Supplier: <b>${esc(db.settings.company)}</b> (GSTIN: ${esc(db.settings.gstin)})</p></div><div class="text-right"><div class="text-lg font-bold">EWB: ${esc(w.ewbNo)}</div><div>Date: ${w.date} | Valid: <b>${w.validUpto}</b></div></div></div><div class="grid grid-cols-2 gap-4 mb-4"><div class="border p-3"><b>PART-A</b><br/>Doc: ${esc(doc.docNo)}<br/>To: ${esc(doc.party)} (${esc(doc.gstin||'URP')})<br/>Address: ${esc(doc.shipToAddress||doc.address)}<br/>Value: <b>${fmt(doc.total)}</b></div><div class="border p-3"><b>PART-B</b><br/>Mode: ${w.mode} | Vehicle: <b>${esc(w.vehicleNo||'-')}</b><br/>Transporter: ${esc(w.transporter||'-')}<br/>Distance: ${w.distance} KM</div></div><table class="w-full border-collapse border text-xs"><thead><tr class="bg-slate-100"><th class="border p-2">HSN</th><th class="border p-2">Item</th><th class="border p-2">Qty</th><th class="border p-2 text-right">Taxable</th></tr></thead><tbody>${(doc.items||[]).map(it=>`<tr><td class="border p-2">${esc(it.hsn)}</td><td class="border p-2">${esc(it.name)}</td><td class="border p-2">${it.qty}</td><td class="border p-2 text-right">${fmt(it.qty*it.price)}</td></tr>`).join('')}</tbody></table></div>`;
+      window.print();
+    }
+    function exportGovtEwbJSON(mode, id) {
+      const doc = (mode === 'sale' ? db.sales : db.purchases).find(x => x.id === id); if (!doc) return;
+      const payload = { version: "1.0.0421", billLists: [{ supplyType: mode === 'sale' ? 'O' : 'I', docType: "INV", docNo: doc.docNo, docDate: doc.date.split('-').reverse().join('/'), fromGstin: db.settings.gstin || "06AAACB1234F1Z5", fromTrdName: db.settings.company, toGstin: doc.gstin || "URP", toTrdName: doc.party, totalValue: doc.taxable, totInvValue: doc.total, transDistance: String(doc.eWayBill?.distance || 50), vehicleNo: doc.eWayBill?.vehicleNo || "", itemList: (doc.items || []).map(it => ({ productName: it.name, hsnCode: Number(it.hsn || 8471), quantity: Number(it.qty), taxableAmount: Number(it.qty) * Number(it.price) })) }] };
+      const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' })); a.download = `EWayBill-NIC-${doc.docNo}.json`; a.click();
+    }
+
+    // INVOICE HTML + DETAIL + BUILDER
+    function buildDocInvoiceHTML(mode, doc, qrId = null) {
+      const comp = db.settings.company || 'GkERP', head = mode === 'sale' && doc.type === 'Invoice' ? 'TAX INVOICE' : (doc.type || 'DOCUMENT').toUpperCase();
+      const terms = (db.settings.terms || '').split('\n').filter(Boolean), isInter = doc.supplyScope === 'Inter';
+      const cgst = doc.cgst ?? (isInter ? 0 : doc.gstAmt / 2), sgst = doc.sgst ?? (isInter ? 0 : doc.gstAmt / 2), igst = doc.igst ?? (isInter ? doc.gstAmt : 0);
+      return `<div class="invoice-sheet bg-white text-slate-900 p-4 sm:p-6 rounded-xl border max-w-4xl mx-auto text-xs"><div class="flex flex-col sm:flex-row justify-between gap-3 pb-3 border-b-[3px] border-[#0b4f8a]"><div><div class="text-xl font-extrabold">${esc(comp)}</div><div><b>Ph:</b> ${esc(db.settings.phone)} | <b>GSTIN:</b> ${esc(db.settings.gstin)}</div><div class="text-slate-600">${esc(db.settings.address)}</div>${doc.eInvoice?`<div class="mt-1 text-[10px] font-mono bg-emerald-50 border px-2 py-1 rounded"><b>IRN:</b> ${esc(doc.eInvoice.irn)}</div>`:''}</div><div class="flex gap-3 items-start sm:text-right"><div class="space-y-0.5"><div class="text-lg font-extrabold text-[#165b96]">${head}</div><div>Doc#: <b>${esc(doc.docNo)}</b></div>${doc.eWayBill?`<div><span class="bg-indigo-50 text-indigo-800 px-2 py-0.5 rounded font-bold">EWB: ${esc(doc.eWayBill.ewbNo)}</span></div>`:''}<div>Date: ${doc.date} | Due: ${doc.dueDate || doc.date}</div></div>${doc.eInvoice&&qrId?`<div id="${qrId}" class="border p-1 bg-white shrink-0"></div>`:''}</div></div><div class="grid sm:grid-cols-2 gap-3 my-3"><div class="border rounded-lg p-3"><div class="text-[11px] font-bold text-[#165b96] border-b pb-1 mb-1">BILL TO</div><div class="font-bold text-sm">${esc(doc.party)}</div><div>${esc(doc.address)}</div><div>Ph: ${esc(doc.mobile)} ${doc.gstin?`| GSTIN: <b>${esc(doc.gstin)}</b>`:''}</div></div><div class="border rounded-lg p-3"><div class="text-[11px] font-bold text-[#165b96] border-b pb-1 mb-1">SHIP TO</div><div class="font-bold text-sm">${esc(doc.shipToName||doc.party)}</div><div>${esc(doc.shipToAddress||doc.address)}</div><div>Supply: <b>${isInter?'Inter-State (IGST)':'Intra-State (CGST+SGST)'}</b></div></div></div><table class="w-full text-left border-collapse"><thead><tr class="border-b-2 text-[11px] uppercase"><th class="py-2 px-1">#</th><th class="py-2 px-1">Item</th><th class="py-2 px-1">HSN</th><th class="py-2 px-1">Rate</th><th class="py-2 px-1">Qty</th><th class="py-2 px-1">GST</th><th class="py-2 px-1 text-right">Amount</th></tr></thead><tbody class="divide-y">${(doc.items||[]).map((it,i)=>`<tr><td class="py-2 px-1">${i+1}</td><td class="py-2 px-1"><b>${esc(it.name)}</b></td><td class="py-2 px-1">${esc(it.hsn)}</td><td class="py-2 px-1">${fmt(it.price)}</td><td class="py-2 px-1">${it.qty}</td><td class="py-2 px-1">${it.gst}%</td><td class="py-2 px-1 text-right">${fmt(it.qty*it.price)}</td></tr>`).join('')}</tbody></table><div class="border-t pt-3 mt-2 flex flex-col items-end space-y-1"><div>Taxable: <b>${fmt(doc.taxable)}</b></div>${isInter?`<div>IGST: <b>${fmt(igst)}</b></div>`:`<div>CGST: <b>${fmt(cgst)}</b> | SGST: <b>${fmt(sgst)}</b></div>`}<div class="text-base font-extrabold text-[#165b96]">Total: ${fmt(doc.total)}</div></div><div class="border-t border-dashed mt-4 pt-3 flex justify-between items-end"><div class="text-[11px] text-slate-600"><b>Terms:</b><br/>${terms.map(esc).join('<br/>')}</div><div class="text-right"><div class="font-semibold mb-8">For ${esc(comp)}</div><div class="border-t border-slate-600 px-4 pt-1 text-[11px]">Authorized Signatory</div></div></div></div>`;
+    }
+    function renderQrInto(elId, doc) { const el = document.getElementById(elId); if (!el || !doc.eInvoice || typeof QRCode === 'undefined') return; el.innerHTML = ''; new QRCode(el, { text: JSON.stringify({ Seller: db.settings.gstin, Buyer: doc.gstin || 'URP', Doc: doc.docNo, Val: doc.total, Irn: doc.eInvoice.irn }), width: 72, height: 72 }); }
+    function openDocDetail(mode, id) {
+      const doc = (mode === 'sale' ? db.sales : db.purchases).find(x => x.id === id); if (!doc) return;
+      showModal(`${doc.type} — ${doc.docNo}`, `<div class="flex flex-wrap gap-2 pb-2 border-b"><button onclick="openDocBuilder('${mode}','${doc.type}',${doc.id})" class="bg-amber-500 text-white px-3 py-1.5 rounded-lg font-medium"><i class="fa-solid fa-pen"></i> Edit</button><button onclick="printDocById('${mode}',${doc.id})" class="bg-slate-800 text-white px-3 py-1.5 rounded-lg font-medium"><i class="fa-solid fa-print"></i> Print</button>${mode==='sale'?`<button onclick="openEInvoiceModal(${doc.id})" class="bg-emerald-600 text-white px-3 py-1.5 rounded-lg font-medium"><i class="fa-solid fa-qrcode"></i> E-Inv</button>`:''}<button onclick="openEwbModal('${mode}',${doc.id})" class="bg-indigo-600 text-white px-3 py-1.5 rounded-lg font-medium"><i class="fa-solid fa-truck"></i> EWB</button>${mode==='sale'&&doc.status!=='Paid'?`<button onclick="sendInvoiceReminder(${doc.id},'wa')" class="bg-rose-600 text-white px-3 py-1.5 rounded-lg font-medium"><i class="fa-solid fa-bell"></i> Remind</button>`:''}<button onclick="deleteDocById('${mode}',${doc.id})" class="bg-rose-700 text-white px-3 py-1.5 rounded-lg font-medium ml-auto"><i class="fa-solid fa-trash"></i></button></div>${buildDocInvoiceHTML(mode, doc, 'modalQrBox')}`);
+      setTimeout(() => renderQrInto('modalQrBox', doc), 50);
+    }
+    function printDocById(mode, id) { const doc = (mode === 'sale' ? db.sales : db.purchases).find(x => x.id === id); if (!doc) return; document.getElementById('printArea').innerHTML = buildDocInvoiceHTML(mode, doc, 'printQrBox'); renderQrInto('printQrBox', doc); setTimeout(() => window.print(), 100); }
+    function deleteDocById(mode, id) {
+      if (!confirm('Delete document?')) return;
+      const col = mode === 'sale' ? 'sales' : 'purchases', list = db[col], doc = list.find(x => x.id === id);
+      if (doc) { applyStockDelta(mode, doc.type, doc.items, true); db.accounting = db.accounting.filter(a => a.autoRef !== `${mode}-${doc.id}`); }
+      db[col] = list.filter(x => x.id !== id); markDeleted(col, id);
+      closeModal(); saveDB(`Deleted ${doc?.type} ${doc?.docNo}`, 'DELETE', mode === 'sale' ? 'Sales' : 'Purchase', doc?.docNo);
+    }
+
+    function filterBuilderProducts(mode, q) { const s = (q || '').trim().toLowerCase(), sel = document.getElementById('addProdSelect'); if (!sel) return; sel.innerHTML = db.products.filter(p => !s || (p.name + p.sku + p.brand).toLowerCase().includes(s)).map(p => `<option value="${p.id}">[${esc(p.sku)}] ${esc(p.name)} (Stk:${p.stock}) — ${fmt(mode==='sale'?p.sellPrice:p.buyPrice)}</option>`).join('') || '<option value="">No stock</option>'; }
+    function openDocBuilder(mode, defaultType, editId = null) {
+      editingDocId = editId;
+      const isSale = mode === 'sale', existing = editId ? (isSale ? db.sales : db.purchases).find(x => x.id === editId) : null;
+      draftItems = existing ? JSON.parse(JSON.stringify(existing.items || [])) : [];
+      const types = isSale ? ['Invoice', 'Quotation', 'Sales Order', 'Delivery', 'Credit Note', 'Debit Note', 'Sales Return'] : ['Purchase Bill', 'Purchase Order', 'Purchase Return'];
+      const partyOpts = db.parties.map(p => `<option value="${esc(p.name)}" ${existing?.party===p.name?'selected':''}>${esc(p.name)} (${p.type})</option>`).join('');
+      showModal(existing ? `Edit ${existing.docNo}` : `Create ${defaultType}`, `
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+          <div><label class="font-medium block mb-1">Type</label><select id="docType" class="w-full border rounded-lg px-2 py-1.5">${types.map(t=>`<option ${(existing?existing.type:defaultType)===t?'selected':''}>${t}</option>`).join('')}</select></div>
+          <div><label class="font-medium block mb-1">Date</label><input id="docDate" type="date" value="${existing?existing.date:new Date().toISOString().split('T')[0]}" class="w-full border rounded-lg px-2 py-1.5" /></div>
+          <div><label class="font-medium block mb-1">Due Date</label><input id="docDueDate" type="date" value="${existing?.dueDate||new Date().toISOString().split('T')[0]}" class="w-full border rounded-lg px-2 py-1.5" /></div>
+          <div><label class="font-medium block mb-1">Status</label><select id="docStatus" class="w-full border rounded-lg px-2 py-1.5"><option ${existing?.status==='Paid'?'selected':''}>Paid</option><option ${existing?.status==='Pending'?'selected':''}>Pending</option></select></div>
+          <div><label class="font-medium block mb-1">Party</label><select id="docParty" onchange="fillPartyDetails()" class="w-full border rounded-lg px-2 py-1.5">${partyOpts}</select></div>
+          <div><label class="font-medium block mb-1">Mobile</label><input id="docMobile" value="${esc(existing?.mobile)}" class="w-full border rounded-lg px-2 py-1.5" /></div>
+          <div><label class="font-medium block mb-1">${isSale?'PO#':'Bill No#'}</label><input id="docPO" value="${esc(existing?.po!=='-'?existing?.po:'')}" class="w-full border rounded-lg px-2 py-1.5" /></div>
+          <div><label class="font-medium block mb-1">GST Supply</label><select id="docSupply" class="w-full border rounded-lg px-2 py-1.5"><option value="Auto" ${!existing?'selected':''}>Auto (GSTIN)</option><option value="Intra" ${existing?.supplyScope==='Intra'?'selected':''}>Intra (CGST+SGST)</option><option value="Inter" ${existing?.supplyScope==='Inter'?'selected':''}>Inter (IGST)</option></select></div>
+          <div class="col-span-2"><label class="font-medium block mb-1">Billing Address</label><input id="docAddress" value="${esc(existing?.address)}" class="w-full border rounded-lg px-2 py-1.5" /></div>
+          <div class="col-span-2"><label class="font-medium block mb-1">Shipping Address</label><input id="docShipAddress" value="${esc(existing?.shipToAddress||existing?.address)}" class="w-full border rounded-lg px-2 py-1.5" /></div>
+        </div>
+        <div class="border-t pt-2 space-y-2">
+          <div class="flex flex-wrap gap-2"><input id="builderProdSearch" placeholder="Search stock item..." oninput="filterBuilderProducts('${mode}',this.value)" class="flex-1 min-w-[140px] border rounded-lg px-2.5 py-1.5 bg-blue-50/40" /><select id="addProdSelect" class="flex-1 min-w-[180px] border rounded-lg px-2 py-1.5"></select><button type="button" onclick="addDraftItem('${mode}')" class="bg-slate-800 text-white px-3 py-1.5 rounded-lg">+ Stock Item</button></div>
+          <div class="grid grid-cols-2 sm:grid-cols-7 gap-1.5 bg-blue-50 p-2 rounded-lg"><input id="manName" placeholder="Manual item *" class="col-span-2 border bg-white rounded px-2 py-1" /><input id="manSerial" placeholder="S/N" class="border bg-white rounded px-2 py-1" /><input id="manHsn" placeholder="HSN" class="border bg-white rounded px-2 py-1" /><input id="manPrice" type="number" placeholder="Rate *" class="border bg-white rounded px-2 py-1" /><input id="manQty" type="number" value="1" class="border bg-white rounded px-2 py-1" /><div class="flex gap-1"><input id="manGst" type="number" value="18" class="w-full border bg-white rounded px-2 py-1" /><button type="button" onclick="addManualDraftItem()" class="bg-blue-600 text-white px-2 rounded">Add</button></div></div>
+          <div id="draftItemsList" class="bg-slate-50 rounded-lg p-2 space-y-1"></div>
+        </div>
+        <div class="flex justify-between font-bold text-sm pt-2 border-t"><span>Total:</span><span id="draftTotal">₹0</span></div>
+        <button type="button" onclick="saveDoc('${mode}')" class="w-full bg-blue-600 text-white py-2.5 rounded-lg font-semibold">Save Document</button>
+      `);
+      filterBuilderProducts(mode, ''); if (!existing) fillPartyDetails(); renderDraftItems();
+    }
+    function fillPartyDetails() { const p = db.parties.find(x => x.name === document.getElementById('docParty').value); if (p) { document.getElementById('docMobile').value = p.mobile || ''; document.getElementById('docAddress').value = p.address || ''; document.getElementById('docShipAddress').value = p.shipAddress || p.address || ''; } }
+    function addDraftItem(mode, pid = null) { const prod = db.products.find(p => p.id === (pid || Number(document.getElementById('addProdSelect').value))); if (!prod) return; draftItems.push({ id: prod.id, name: prod.name, serial: '', hsn: prod.hsn || '8471', qty: 1, price: mode === 'sale' ? prod.sellPrice : prod.buyPrice, gst: prod.gst }); renderDraftItems(); }
+    function addManualDraftItem() { const name = document.getElementById('manName').value.trim(); if (!name) return alert('Item name required'); draftItems.push({ id: null, name, serial: document.getElementById('manSerial').value.trim(), hsn: document.getElementById('manHsn').value.trim() || '8471', qty: Math.max(1, Number(document.getElementById('manQty').value) || 1), price: Number(document.getElementById('manPrice').value) || 0, gst: Number(document.getElementById('manGst').value) || 0 }); document.getElementById('manName').value = ''; document.getElementById('manPrice').value = ''; renderDraftItems(); }
+    function renderDraftItems() { let tot = 0; document.getElementById('draftItemsList').innerHTML = draftItems.map((it, i) => { const line = (Number(it.qty) || 1) * (Number(it.price) || 0) * (1 + (Number(it.gst) || 0) / 100); tot += line; return `<div class="flex flex-wrap items-center justify-between gap-2 bg-white p-1.5 rounded border"><span><b>${esc(it.name)}</b> (${it.gst}%)</span><div class="flex gap-1 items-center"><input type="number" value="${it.price}" onchange="draftItems[${i}].price=Number(this.value)||0;renderDraftItems()" class="w-20 border rounded px-1 text-right" /><input type="number" value="${it.qty}" onchange="draftItems[${i}].qty=Math.max(1,Number(this.value)||1);renderDraftItems()" class="w-12 border rounded px-1 text-center" /><span class="w-20 text-right font-semibold">${fmt(line)}</span><button onclick="draftItems.splice(${i},1);renderDraftItems()" class="text-rose-500">✕</button></div></div>`; }).join('') || '<p class="text-center text-slate-400 py-2">No items</p>'; document.getElementById('draftTotal').textContent = fmt(tot); }
+    function nextDocNo(list, prefix) { let max = 0; list.forEach(d => { const m = String(d.docNo || '').match(/(\d+)$/); if (m) max = Math.max(max, Number(m[1])); }); return prefix + String(max + 1).padStart(5, '0'); }
+    function saveDoc(mode) {
+      if (!draftItems.length) return alert('Add at least 1 item.');
+      const type = document.getElementById('docType').value, date = document.getElementById('docDate').value, dueDate = document.getElementById('docDueDate').value || date, status = document.getElementById('docStatus').value;
+      const party = document.getElementById('docParty').value, mobile = document.getElementById('docMobile').value, po = document.getElementById('docPO').value || '-';
+      const address = document.getElementById('docAddress').value, shipToAddress = document.getElementById('docShipAddress').value || address;
+      const partyObj = db.parties.find(p => p.name === party), partyGstin = partyObj?.gstin || '';
+      let supplyScope = document.getElementById('docSupply').value;
+      if (supplyScope === 'Auto') { const cSt = (db.settings.gstin || '').slice(0, 2), pSt = partyGstin.slice(0, 2); supplyScope = (cSt && pSt && cSt !== pSt) ? 'Inter' : 'Intra'; }
+      let taxable = 0, gstAmt = 0;
+      draftItems.forEach(it => { const t = (Number(it.qty) || 1) * (Number(it.price) || 0); taxable += t; gstAmt += t * ((Number(it.gst) || 0) / 100); });
+      const cgst = supplyScope === 'Inter' ? 0 : gstAmt / 2, sgst = supplyScope === 'Inter' ? 0 : gstAmt / 2, igst = supplyScope === 'Inter' ? gstAmt : 0;
+      const list = mode === 'sale' ? db.sales : db.purchases;
+      if (editingDocId) {
+        const idx = list.findIndex(x => x.id === editingDocId);
+        if (idx !== -1) {
+          applyStockDelta(mode, list[idx].type, list[idx].items, true);
+          list[idx] = { ...list[idx], updatedAt: Date.now(), type, date, dueDate, status, party, mobile, email: partyObj?.email || '', gstin: partyGstin, po, address, shipToName: party, shipToAddress, shipToPhone: mobile, items: JSON.parse(JSON.stringify(draftItems)), taxable, gstAmt, cgst, sgst, igst, supplyScope, total: taxable + gstAmt };
+          applyStockDelta(mode, type, list[idx].items, false); syncAccountingForDoc(mode, list[idx]);
+          const id = list[idx].id, no = list[idx].docNo; editingDocId = null;
+          saveDB(`Updated ${type} ${no}`, 'UPDATE', mode === 'sale' ? 'Sales' : 'Purchase', no); openDocDetail(mode, id); return;
+        }
+      }
+      const prefMap = mode === 'sale' ? { 'Invoice': db.settings.prefix || 'INV-', 'Quotation': 'QTN-', 'Sales Order': 'SO-', 'Delivery': 'DEL-', 'Credit Note': 'CN-', 'Debit Note': 'DN-', 'Sales Return': 'SR-' } : { 'Purchase Bill': 'PB-2026-', 'Purchase Order': 'PO-2026-', 'Purchase Return': 'PR-2026-' };
+      const doc = { id: Date.now(), updatedAt: Date.now(), docNo: nextDocNo(list, prefMap[type] || 'DOC-'), type, date, dueDate, status, party, mobile, email: partyObj?.email || '', gstin: partyGstin, po, serial: draftItems[0]?.serial || '-', address, shipToName: party, shipToAddress, shipToPhone: mobile, items: JSON.parse(JSON.stringify(draftItems)), taxable, gstAmt, cgst, sgst, igst, supplyScope, total: taxable + gstAmt, eInvoice: null, eWayBill: null };
+      list.unshift(doc); applyStockDelta(mode, type, doc.items, false); syncAccountingForDoc(mode, doc);
+      saveDB(`Created ${type} ${doc.docNo} (${fmt(doc.total)})`, 'CREATE', mode === 'sale' ? 'Sales' : 'Purchase', doc.docNo); openDocDetail(mode, doc.id);
+    }
+    function shareWhatsApp(mode, id) { const d = (mode === 'sale' ? db.sales : db.purchases).find(x => x.id === id); if (!d) return; window.open(`https://wa.me/${(d.mobile || '').replace(/\D/g, '')}?text=${encodeURIComponent(`${d.type} #${d.docNo}\nParty: ${d.party}\nTotal: ${fmt(d.total)}`)}`, '_blank'); }
+
+    // 5. CRM, 6. ACCOUNTING, 7. REPORTS, 8. TICKETS, 9. PARTIES/USERS, 10. AUDIT, 11. SETTINGS
+    function renderCRM() {
+      document.getElementById('leadsTable').innerHTML = db.leads.map(l => `<tr><td class="px-3 py-2"><b>${esc(l.name)}</b><div class="text-slate-400">${esc(l.mobile)}</div></td><td class="px-3 py-2">${l.followup}</td><td class="px-3 py-2"><span class="px-2 py-0.5 rounded-full text-[10px] bg-blue-100 text-blue-700">${l.stage}</span></td><td class="px-3 py-2 text-right space-x-2"><button onclick="openLeadModal(${l.id})" class="text-blue-600"><i class="fa-solid fa-pen"></i></button><button onclick="deleteLead(${l.id})" class="text-rose-600"><i class="fa-solid fa-trash"></i></button></td></tr>`).join('');
+      document.getElementById('amcTable').innerHTML = db.amcs.map(a => `<tr><td class="px-3 py-2"><b>${esc(a.customer)}</b><div class="text-slate-400">${esc(a.contract)}</div></td><td class="px-3 py-2 text-amber-700">${a.expiry}</td><td class="px-3 py-2 text-right">${fmt(a.value)}</td><td class="px-3 py-2 text-right space-x-2"><button onclick="openAmcModal(${a.id})" class="text-blue-600"><i class="fa-solid fa-pen"></i></button><button onclick="deleteAmc(${a.id})" class="text-rose-600"><i class="fa-solid fa-trash"></i></button></td></tr>`).join('');
+    }
+    function openLeadModal(id = null) { const l = id ? db.leads.find(x => x.id === id) : { name: '', mobile: '', followup: new Date().toISOString().split('T')[0], stage: 'New' }; showModal('Lead', `<div class="grid grid-cols-2 gap-2"><input id="ldName" value="${esc(l.name)}" placeholder="Name *" class="border rounded p-2" /><input id="ldMob" value="${esc(l.mobile)}" placeholder="Mobile" class="border rounded p-2" /><input id="ldDt" type="date" value="${l.followup}" class="border rounded p-2" /><select id="ldStg" class="border rounded p-2">${['New','Contacted','Proposal Sent','Won','Lost'].map(s=>`<option ${l.stage===s?'selected':''}>${s}</option>`).join('')}</select></div><button onclick="saveLead(${id||'null'})" class="w-full bg-blue-600 text-white py-2 rounded-lg mt-2">Save</button>`); }
+    function saveLead(id) { const n = document.getElementById('ldName').value.trim(); if (!n) return; const o = { id: id || Date.now(), updatedAt: Date.now(), name: n, mobile: document.getElementById('ldMob').value, followup: document.getElementById('ldDt').value, stage: document.getElementById('ldStg').value }; if (id) db.leads[db.leads.findIndex(x=>x.id===id)]=o; else db.leads.unshift(o); closeModal(); saveDB(`Lead: ${n}`, id?'UPDATE':'CREATE', 'CRM', n); }
+    function deleteLead(id) { db.leads = db.leads.filter(x => x.id !== id); markDeleted('leads', id); saveDB('Deleted lead', 'DELETE', 'CRM'); }
+    function openAmcModal(id = null) { const a = id ? db.amcs.find(x => x.id === id) : { customer: '', contract: 'AMC-' + Math.floor(100 + Math.random() * 900), expiry: '2027-12-31', value: 0 }; showModal('AMC', `<div class="grid grid-cols-2 gap-2"><input id="amcC" value="${esc(a.customer)}" placeholder="Customer *" class="border rounded p-2" /><input id="amcN" value="${esc(a.contract)}" class="border rounded p-2" /><input id="amcE" type="date" value="${a.expiry}" class="border rounded p-2" /><input id="amcV" type="number" value="${a.value}" class="border rounded p-2" /></div><button onclick="saveAmc(${id||'null'})" class="w-full bg-emerald-600 text-white py-2 rounded-lg mt-2">Save</button>`); }
+    function saveAmc(id) { const c = document.getElementById('amcC').value.trim(); if (!c) return; const o = { id: id || Date.now(), updatedAt: Date.now(), customer: c, contract: document.getElementById('amcN').value, expiry: document.getElementById('amcE').value, value: Number(document.getElementById('amcV').value) || 0 }; if (id) db.amcs[db.amcs.findIndex(x=>x.id===id)]=o; else db.amcs.unshift(o); closeModal(); saveDB(`AMC: ${c}`, id?'UPDATE':'CREATE', 'CRM', o.contract); }
+    function deleteAmc(id) { db.amcs = db.amcs.filter(x => x.id !== id); markDeleted('amcs', id); saveDB('Deleted AMC', 'DELETE', 'CRM'); }
+
+    function renderAccounting() {
+      const f = document.getElementById('accTypeFilter').value, rows = db.accounting.filter(a => !f || a.book === f);
+      const tIn = db.accounting.reduce((a, b) => a + b.credit, 0), tOut = db.accounting.reduce((a, b) => a + b.debit, 0);
+      document.getElementById('accSummaryCards').innerHTML = `<div class="bg-white p-3 rounded-xl border"><div class="text-[11px] text-slate-500">Receipts</div><div class="font-bold text-emerald-600 text-lg">${fmt(tIn)}</div></div><div class="bg-white p-3 rounded-xl border"><div class="text-[11px] text-slate-500">Payments</div><div class="font-bold text-rose-600 text-lg">${fmt(tOut)}</div></div><div class="bg-white p-3 rounded-xl border"><div class="text-[11px] text-slate-500">Net Balance</div><div class="font-bold text-blue-600 text-lg">${fmt(tIn - tOut)}</div></div><div class="bg-white p-3 rounded-xl border"><div class="text-[11px] text-slate-500">Entries</div><div class="font-bold text-lg">${db.accounting.length}</div></div>`;
+      document.getElementById('accTable').innerHTML = rows.map(a => `<tr><td class="px-3 py-2">${a.date}</td><td class="px-3 py-2">${a.book}</td><td class="px-3 py-2">${esc(a.ledger)}</td><td class="px-3 py-2">${esc(a.mode)}</td><td class="px-3 py-2 text-right text-rose-600">${a.debit?fmt(a.debit):'-'}</td><td class="px-3 py-2 text-right text-emerald-600">${a.credit?fmt(a.credit):'-'}</td><td class="px-3 py-2 text-right">${a.autoRef?'Auto':`<button onclick="deleteAccEntry(${a.id})" class="text-rose-500"><i class="fa-solid fa-trash"></i></button>`}</td></tr>`).join('');
+    }
+    function openAccEntryModal() { showModal('Accounting Entry', `<div class="grid grid-cols-2 gap-2"><input id="acDt" type="date" value="${new Date().toISOString().split('T')[0]}" class="border rounded p-2" /><select id="acBk" class="border rounded p-2"><option>Cash</option><option>Bank</option><option>Expense</option></select><select id="acDir" class="border rounded p-2"><option value="debit">Debit (Out)</option><option value="credit">Credit (In)</option></select><input id="acAmt" type="number" placeholder="Amount *" class="border rounded p-2" /><input id="acMd" value="Cash" class="border rounded p-2" /><input id="acLd" placeholder="Particulars *" class="border rounded p-2" /></div><button onclick="saveAccEntry()" class="w-full bg-blue-600 text-white py-2 rounded-lg mt-2">Save</button>`); }
+    function saveAccEntry() { const l = document.getElementById('acLd').value.trim(), amt = Number(document.getElementById('acAmt').value) || 0; if (!l || amt <= 0) return alert('Valid particulars & amount required'); const cr = document.getElementById('acDir').value === 'credit'; db.accounting.unshift({ id: Date.now(), updatedAt: Date.now(), autoRef: null, date: document.getElementById('acDt').value, book: document.getElementById('acBk').value, ledger: l, mode: document.getElementById('acMd').value, debit: cr ? 0 : amt, credit: cr ? amt : 0 }); closeModal(); saveDB(`Accounting: ${l}`, 'CREATE', 'Accounting'); }
+    function deleteAccEntry(id) { db.accounting = db.accounting.filter(a => a.id !== id); markDeleted('accounting', id); saveDB('Deleted accounting entry', 'DELETE', 'Accounting'); }
+
+    function renderReport(type) {
+      currentReportType = type;
+      document.querySelectorAll('.rep-btn').forEach(b => b.className = b.dataset.rep === type ? 'rep-btn px-2.5 py-1.5 rounded-lg bg-slate-900 text-white' : 'rep-btn px-2.5 py-1.5 rounded-lg bg-slate-100');
+      const from = document.getElementById('repFrom').value, to = document.getElementById('repTo').value, inR = (d) => (!from || d >= from) && (!to || d <= to);
+      const sales = db.sales.filter(s => inR(s.date)), purch = db.purchases.filter(p => inR(p.date)), acc = db.accounting.filter(a => inR(a.date));
+      let summary = [];
+      if (type === 'gstr1') {
+        activeReportRows = sales.filter(s => !['Quotation', 'Sales Order'].includes(s.type)).map(s => ({ Date: s.date, DocNo: s.docNo, Type: s.type, Party: s.party, GSTIN: s.gstin || 'URP', Category: s.gstin ? 'B2B' : 'B2C', Taxable: s.taxable.toFixed(2), CGST: (s.cgst ?? s.gstAmt / 2).toFixed(2), SGST: (s.sgst ?? s.gstAmt / 2).toFixed(2), IGST: (s.igst ?? 0).toFixed(2), Total: s.total.toFixed(2), IRN: s.eInvoice ? 'Yes' : 'No' }));
+        summary = [['Outward Taxable', fmt(sales.reduce((a, b) => a + b.taxable, 0))], ['Output GST', fmt(sales.reduce((a, b) => a + b.gstAmt, 0))], ['B2B', sales.filter(s => s.gstin).length], ['E-Invoices', sales.filter(s => s.eInvoice).length]];
+      } else if (type === 'gstr2b') {
+        activeReportRows = purch.filter(p => p.type === 'Purchase Bill').map(p => ({ Date: p.date, DocNo: p.docNo, BillNo: p.po, Vendor: p.party, GSTIN: p.gstin || 'URP', Taxable: p.taxable.toFixed(2), ITC_Total: p.gstAmt.toFixed(2), Total: p.total.toFixed(2) }));
+        summary = [['Inward Taxable', fmt(purch.reduce((a, b) => a + b.taxable, 0))], ['Eligible ITC', fmt(purch.reduce((a, b) => a + b.gstAmt, 0))]];
+      } else if (type === 'gstr3b') {
+        const oTax = sales.filter(s => ['Invoice', 'Debit Note'].includes(s.type)).reduce((a, b) => a + b.gstAmt, 0) - sales.filter(s => ['Credit Note', 'Sales Return'].includes(s.type)).reduce((a, b) => a + b.gstAmt, 0);
+        const iTax = purch.filter(p => p.type === 'Purchase Bill').reduce((a, b) => a + b.gstAmt, 0) - purch.filter(p => p.type === 'Purchase Return').reduce((a, b) => a + b.gstAmt, 0);
+        activeReportRows = [{ Section: '3.1 Output GST', Tax: oTax.toFixed(2) }, { Section: '4.0 Input ITC', Tax: iTax.toFixed(2) }, { Section: 'Net GST Payable', Tax: (oTax - iTax).toFixed(2) }];
+        summary = [['Output Tax', fmt(oTax)], ['Input ITC', fmt(iTax)], ['Net Payable', fmt(oTax - iTax)]];
+      } else if (type === 'hsn') {
+        const m = {}; sales.forEach(s => (s.items || []).forEach(it => { const h = it.hsn || '8471', ass = it.qty * it.price, tax = ass * (it.gst / 100); if (!m[h]) m[h] = { HSN: h, Rate: it.gst + '%', Qty: 0, Taxable: 0, Tax: 0, Total: 0 }; m[h].Qty += Number(it.qty); m[h].Taxable += ass; m[h].Tax += tax; m[h].Total += ass + tax; }));
+        activeReportRows = Object.values(m).map(r => ({ ...r, Taxable: r.Taxable.toFixed(2), Tax: r.Tax.toFixed(2), Total: r.Total.toFixed(2) }));
+      } else if (type === 'pnl') {
+        const sNet = sales.filter(s => ['Invoice', 'Debit Note'].includes(s.type)).reduce((a, b) => a + b.taxable, 0) - sales.filter(s => ['Credit Note', 'Sales Return'].includes(s.type)).reduce((a, b) => a + b.taxable, 0);
+        const pNet = purch.filter(p => p.type === 'Purchase Bill').reduce((a, b) => a + b.taxable, 0) - purch.filter(p => p.type === 'Purchase Return').reduce((a, b) => a + b.taxable, 0);
+        const exp = acc.filter(a => !a.autoRef).reduce((a, b) => a + b.debit, 0);
+        activeReportRows = [{ Particular: 'Net Sales', Amount: sNet.toFixed(2) }, { Particular: 'Less: Net Purchases', Amount: pNet.toFixed(2) }, { Particular: 'Gross Profit', Amount: (sNet - pNet).toFixed(2) }, { Particular: 'Less: Expenses', Amount: exp.toFixed(2) }, { Particular: 'Net Profit', Amount: (sNet - pNet - exp).toFixed(2) }];
+        summary = [['Sales', fmt(sNet)], ['Purchases', fmt(pNet)], ['Expenses', fmt(exp)], ['Net Profit', fmt(sNet - pNet - exp)]];
+      } else if (type === 'ledger') {
+        activeReportRows = db.parties.map(p => { const list = p.type === 'Customer' ? sales : purch; return { Party: p.name, Type: p.type, GSTIN: p.gstin || '-', Total_Billed: list.filter(d => d.party === p.name).reduce((a, b) => a + b.total, 0).toFixed(2), Pending: list.filter(d => d.party === p.name && d.status !== 'Paid').reduce((a, b) => a + b.total, 0).toFixed(2) }; });
+      } else if (type === 'stock') {
+        activeReportRows = db.products.map(p => ({ SKU: p.sku, Product: p.name, HSN: p.hsn, Stock: p.stock, BuyRate: p.buyPrice, Value: (p.stock * p.buyPrice).toFixed(2) }));
+      } else if (type === 'cashbook') {
+        activeReportRows = acc.map(a => ({ Date: a.date, Book: a.book, Particulars: a.ledger, Mode: a.mode, Debit: a.debit.toFixed(2), Credit: a.credit.toFixed(2) }));
+      } else if (type === 'purchase') {
+        activeReportRows = purch.map(p => ({ Date: p.date, DocNo: p.docNo, Vendor: p.party, EWB: p.eWayBill?.ewbNo || '-', Total: p.total.toFixed(2), Status: p.status }));
+      } else {
+        activeReportRows = sales.map(s => ({ Date: s.date, DocNo: s.docNo, Party: s.party, IRN: s.eInvoice ? 'Yes' : '-', EWB: s.eWayBill?.ewbNo || '-', Total: s.total.toFixed(2), Status: s.status }));
+      }
+      document.getElementById('reportSummaryBanner').innerHTML = summary.map(([k, v]) => `<div class="bg-white p-3 rounded-xl border"><div class="text-[11px] text-slate-500">${k}</div><div class="font-bold text-base">${v}</div></div>`).join('');
+      const cols = Object.keys(activeReportRows[0] || { Info: 'No data' });
+      document.getElementById('reportContainer').innerHTML = `<table class="w-full text-left text-xs"><thead class="bg-slate-50 uppercase"><tr>${cols.map(c=>`<th class="px-3 py-2">${c}</th>`).join('')}</tr></thead><tbody class="divide-y">${activeReportRows.map(r=>`<tr>${cols.map(c=>`<td class="px-3 py-2">${esc(r[c])}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+    }
+    function printCurrentReport() { document.getElementById('printArea').innerHTML = `<div class="p-6 text-xs"><h1 class="text-lg font-bold mb-2">${esc(db.settings.company)} — ${currentReportType.toUpperCase()} REPORT</h1>${document.getElementById('reportContainer').innerHTML}</div>`; window.print(); }
+    function exportReportCSV() { if (!activeReportRows.length) return; const cols = Object.keys(activeReportRows[0]), csv = [cols.join(','), ...activeReportRows.map(r => cols.map(c => `"${String(r[c]).replace(/"/g,'""')}"`).join(','))].join('\n'); const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); a.download = `gkerp-report-${currentReportType}.csv`; a.click(); }
+
+    function renderTickets() { document.getElementById('ticketsTable').innerHTML = db.tickets.map(t => `<tr><td class="px-3 py-2 font-semibold text-blue-600">${esc(t.ticketNo)}</td><td class="px-3 py-2">${esc(t.customer)}</td><td class="px-3 py-2">${esc(t.device)}</td><td class="px-3 py-2">${esc(t.issue)}</td><td class="px-3 py-2 text-right">${fmt(t.estCost)}</td><td class="px-3 py-2"><span class="px-2 py-0.5 rounded-full text-[10px] bg-amber-100 text-amber-700">${t.status}</span></td><td class="px-3 py-2 text-right space-x-2"><button onclick="openTicketModal(${t.id})" class="text-blue-600"><i class="fa-solid fa-pen"></i></button><button onclick="deleteTicket(${t.id})" class="text-rose-600"><i class="fa-solid fa-trash"></i></button></td></tr>`).join(''); }
+    function openTicketModal(id = null) { const t = id ? db.tickets.find(x => x.id === id) : { ticketNo: 'TKT-' + Math.floor(100 + Math.random() * 900), customer: '', device: '', issue: '', estCost: 0, status: 'Open' }; showModal('Ticket', `<div class="grid grid-cols-2 gap-2"><input id="tkNo" value="${esc(t.ticketNo)}" class="border rounded p-2" /><select id="tkSt" class="border rounded p-2">${['Open','In Progress','Closed'].map(s=>`<option ${t.status===s?'selected':''}>${s}</option>`).join('')}</select><input id="tkCu" value="${esc(t.customer)}" placeholder="Customer *" class="border rounded p-2" /><input id="tkDv" value="${esc(t.device)}" placeholder="Device" class="border rounded p-2" /><input id="tkCo" type="number" value="${t.estCost}" class="border rounded p-2" /><input id="tkIs" value="${esc(t.issue)}" placeholder="Issue *" class="border rounded p-2" /></div><button onclick="saveTicket(${id||'null'})" class="w-full bg-blue-600 text-white py-2 rounded-lg mt-2">Save</button>`); }
+    function saveTicket(id) { const c = document.getElementById('tkCu').value.trim(); if (!c) return; const o = { id: id || Date.now(), updatedAt: Date.now(), ticketNo: document.getElementById('tkNo').value, status: document.getElementById('tkSt').value, customer: c, device: document.getElementById('tkDv').value, estCost: Number(document.getElementById('tkCo').value) || 0, issue: document.getElementById('tkIs').value }; if (id) db.tickets[db.tickets.findIndex(x=>x.id===id)]=o; else db.tickets.unshift(o); closeModal(); saveDB(`Ticket ${o.ticketNo}`, id?'UPDATE':'CREATE', 'Service', o.ticketNo); }
+    function deleteTicket(id) { db.tickets = db.tickets.filter(x => x.id !== id); markDeleted('tickets', id); saveDB('Deleted ticket', 'DELETE', 'Service'); }
+
+    function renderParties() {
+      document.getElementById('partiesTable').innerHTML = db.parties.map(p => `<tr><td class="px-3 py-2"><b>${esc(p.name)}</b> <span class="text-[10px] px-1.5 rounded bg-blue-50 text-blue-700">${p.type}</span></td><td class="px-3 py-2">${esc(p.mobile)}<div class="text-[10px] text-slate-400">${esc(p.email)}</div></td><td class="px-3 py-2 font-mono text-[11px]">${esc(p.gstin || '-')}</td><td class="px-3 py-2 text-right space-x-2"><button onclick="openPartyModal(${p.id})" class="text-blue-600"><i class="fa-solid fa-pen"></i></button><button onclick="deleteParty(${p.id})" class="text-rose-600"><i class="fa-solid fa-trash"></i></button></td></tr>`).join('');
+      document.getElementById('usersTable').innerHTML = db.users.map(u => `<tr><td class="px-3 py-2"><b>${esc(u.name)}</b><div class="text-[10px] text-slate-400">${u.role} • ${esc(u.email)}</div></td><td class="px-3 py-2 text-[11px]">${u.menuPermissions?.length===ALL_MENU_PERMISSIONS.length?'All Menus':(u.menuPermissions||[]).join(', ')}</td><td class="px-3 py-2 text-right space-x-2"><button onclick="openUserModal(${u.id})" class="text-blue-600"><i class="fa-solid fa-sliders"></i></button><button onclick="deleteUser(${u.id})" class="text-rose-600"><i class="fa-solid fa-trash"></i></button></td></tr>`).join('');
+    }
+    function openPartyModal(id = null) { const p = id ? db.parties.find(x => x.id === id) : { type: 'Customer', name: '', mobile: '', email: '', gstin: '', address: '' }; showModal(id ? 'Edit Party' : 'Add Party', `<div class="grid grid-cols-2 gap-2"><select id="ptT" class="border rounded p-2"><option ${p.type==='Customer'?'selected':''}>Customer</option><option ${p.type==='Vendor'?'selected':''}>Vendor</option></select><input id="ptN" value="${esc(p.name)}" placeholder="Name *" class="border rounded p-2" /><input id="ptM" value="${esc(p.mobile)}" placeholder="Mobile" class="border rounded p-2" /><input id="ptE" value="${esc(p.email)}" placeholder="Email" class="border rounded p-2" /><input id="ptG" value="${esc(p.gstin)}" placeholder="GSTIN" class="col-span-2 border rounded p-2 uppercase" /><input id="ptA" value="${esc(p.address)}" placeholder="Address" class="col-span-2 border rounded p-2" /></div><button onclick="saveParty(${id||'null'})" class="w-full bg-blue-600 text-white py-2 rounded-lg mt-2">Save</button>`); }
+    function saveParty(id) { const n = document.getElementById('ptN').value.trim(); if (!n) return alert('Name required'); const o = { id: id || Date.now(), updatedAt: Date.now(), type: document.getElementById('ptT').value, name: n, mobile: document.getElementById('ptM').value, email: document.getElementById('ptE').value, gstin: document.getElementById('ptG').value.toUpperCase(), address: document.getElementById('ptA').value, shipAddress: document.getElementById('ptA').value }; if (id) db.parties[db.parties.findIndex(x=>x.id===id)]=o; else db.parties.unshift(o); closeModal(); saveDB(`${o.type}: ${n}`, id?'UPDATE':'CREATE', 'Parties', n); }
+    function deleteParty(id) { if (!confirm('Delete party?')) return; db.parties = db.parties.filter(x => x.id !== id); markDeleted('parties', id); saveDB('Deleted party', 'DELETE', 'Parties'); }
+    function openUserModal(id = null) { const u = id ? db.users.find(x => x.id === id) : { name: '', email: '', password: '', role: 'Staff', menuPermissions: ['Dashboard', 'Inventory', 'Sale Management'] }; const sel = u.menuPermissions || ALL_MENU_PERMISSIONS; showModal('Staff & Permissions', `<div class="grid grid-cols-2 gap-2"><input id="uN" value="${esc(u.name)}" placeholder="Name *" class="border rounded p-2" /><select id="uR" class="border rounded p-2">${['Admin','Manager','Staff'].map(r=>`<option ${u.role===r?'selected':''}>${r}</option>`).join('')}</select><input id="uE" value="${esc(u.email)}" placeholder="Email *" class="border rounded p-2" /><input id="uP" value="${esc(u.password||'1234')}" placeholder="Password" class="border rounded p-2" /></div><div class="grid grid-cols-2 sm:grid-cols-3 gap-1.5 bg-slate-50 p-2 rounded mt-2">${ALL_MENU_PERMISSIONS.map(m=>`<label class="flex items-center gap-1.5 bg-white p-1.5 rounded border"><input type="checkbox" class="uPerm" value="${m}" ${sel.includes(m)?'checked':''}/><span>${m}</span></label>`).join('')}</div><button onclick="saveUser(${id||'null'})" class="w-full bg-indigo-600 text-white py-2 rounded-lg mt-2">Save Staff</button>`); }
+    function saveUser(id) { const n = document.getElementById('uN').value.trim(); if (!n) return; const perms = [...document.querySelectorAll('.uPerm:checked')].map(c => c.value); const o = { id: id || Date.now(), updatedAt: Date.now(), name: n, role: document.getElementById('uR').value, email: document.getElementById('uE').value.trim(), password: document.getElementById('uP').value.trim() || '1234', menuPermissions: perms }; if (id) db.users[db.users.findIndex(x=>x.id===id)]=o; else db.users.push(o); closeModal(); saveDB(`Updated staff ${n}`, id?'UPDATE':'CREATE', 'Users', n); }
+    function deleteUser(id) { if (!confirm('Delete staff?')) return; db.users = db.users.filter(x => x.id !== id); markDeleted('users', id); saveDB('Deleted staff', 'DELETE', 'Users'); }
+
+    function renderAuditTab() {
+      const q = (document.getElementById('auditSearch').value || '').toLowerCase(), mod = document.getElementById('auditModFilter').value, act = document.getElementById('auditActFilter').value;
+      const rows = (db.auditLogs || []).filter(a => (!mod || a.module === mod) && (!act || a.action === act) && (!q || (a.user + a.docNo + a.details + a.module).toLowerCase().includes(q)));
+      document.getElementById('auditTable').innerHTML = rows.map(a => `<tr class="hover:bg-slate-50"><td class="px-3 py-2 text-slate-500">${esc(a.time)}</td><td class="px-3 py-2 font-medium">${esc(a.user)} <span class="text-[10px] text-slate-400">(${esc(a.role)})</span></td><td class="px-3 py-2"><span class="px-2 py-0.5 rounded text-[10px] font-bold ${a.action==='DELETE'?'bg-rose-100 text-rose-700':a.action==='CREATE'?'bg-emerald-100 text-emerald-700':'bg-blue-100 text-blue-700'}">${a.action}</span></td><td class="px-3 py-2">${esc(a.module)}</td><td class="px-3 py-2 font-mono text-blue-600">${esc(a.docNo)}</td><td class="px-3 py-2">${esc(a.details)}</td></tr>`).join('') || '<tr><td colspan="6" class="p-6 text-center text-slate-400">No audit logs.</td></tr>';
+    }
+    function exportAuditCSV() { const cols = ['time', 'user', 'role', 'action', 'module', 'docNo', 'details'], csv = [cols.join(','), ...(db.auditLogs || []).map(r => cols.map(c => `"${String(r[c]||'').replace(/"/g,'""')}"`).join(','))].join('\n'); const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); a.download = `gkerp-audit-${new Date().toISOString().split('T')[0]}.csv`; a.click(); }
+
+    function loadSettingsForm() {
+      const s = db.settings, pref = getUserBackupPref();
+      document.getElementById('setCompany').value = s.company || ''; document.getElementById('setGSTIN').value = s.gstin || '';
+      document.getElementById('setPhone').value = s.phone || ''; document.getElementById('setEmail').value = s.email || '';
+      document.getElementById('setUpi').value = s.upiId || ''; document.getElementById('setAddress').value = s.address || '';
+      document.getElementById('setTerms').value = s.terms || ''; document.getElementById('setPrefix').value = s.prefix || 'INV-';
+      document.getElementById('setSmtpHost').value = s.smtpHost || ''; document.getElementById('setSmtpPort').value = s.smtpPort || '587';
+      document.getElementById('setSmtpEnc').value = s.smtpEnc || 'TLS'; document.getElementById('setSmtpUser').value = s.smtpUser || '';
+      document.getElementById('setSmtpPass').value = s.smtpPass || ''; document.getElementById('setOTP').value = s.otp || 'Enabled';
+      document.getElementById('setGoogleClientId').value = s.googleClientId || DEFAULT_GOOGLE_CLIENT_ID;
+      document.getElementById('setAutoDrive').checked = !!pref.autoDriveBackup;
+      document.getElementById('setAutoPc').checked = !!pref.autoPcBackup;
+      document.getElementById('backupActiveUserEmail').textContent = getUserKey();
+      document.getElementById('driveFileLabel').textContent = getUserDriveFileName();
+    }
+    function saveSettings() {
+      db.settings = { ...db.settings, company: document.getElementById('setCompany').value, gstin: document.getElementById('setGSTIN').value.toUpperCase(), phone: document.getElementById('setPhone').value, email: document.getElementById('setEmail').value, upiId: document.getElementById('setUpi').value.trim(), address: document.getElementById('setAddress').value, terms: document.getElementById('setTerms').value, prefix: document.getElementById('setPrefix').value, smtpHost: document.getElementById('setSmtpHost').value, smtpPort: document.getElementById('setSmtpPort').value, smtpEnc: document.getElementById('setSmtpEnc').value, smtpUser: document.getElementById('setSmtpUser').value, smtpPass: document.getElementById('setSmtpPass').value, otp: document.getElementById('setOTP').value, googleClientId: (document.getElementById('setGoogleClientId').value.trim() || DEFAULT_GOOGLE_CLIENT_ID).replace(/^https?:\/\//i, '') };
+      toggleAutoBackupSetting(); saveDB('Updated company & backup settings', 'UPDATE', 'Settings'); alert('Settings saved!');
+    }
+
+    function openForgotPasswordModal() { showModal('Forgot Password — OTP', `<div id="otpStep1" class="space-y-3"><input id="fpEmail" type="email" placeholder="Registered email" class="w-full border rounded-lg px-3 py-2" /><button onclick="sendResetOTP()" class="w-full bg-amber-500 text-white py-2 rounded-lg font-semibold">Send OTP</button></div><div id="otpStep2" class="hidden space-y-3"><div class="p-2 bg-emerald-50 border rounded text-emerald-800" id="otpDemoBanner"></div><input id="fpOtpInput" placeholder="6-digit OTP" class="w-full border rounded-lg px-3 py-2 text-center font-mono" /><input id="fpNewPass" type="password" placeholder="New Password" class="w-full border rounded-lg px-3 py-2" /><button onclick="verifyAndResetPassword()" class="w-full bg-emerald-600 text-white py-2 rounded-lg font-semibold">Reset Password</button></div>`); }
+    function sendResetOTP() { const email = document.getElementById('fpEmail').value.trim().toLowerCase(), user = db.users.find(u => (u.email || '').toLowerCase() === email); if (!user) return alert('Email not found.'); generatedOTP = String(Math.floor(100000 + Math.random() * 900000)); otpTargetEmail = email; document.getElementById('otpStep1').classList.add('hidden'); document.getElementById('otpStep2').classList.remove('hidden'); document.getElementById('otpDemoBanner').innerHTML = `Demo OTP for <b>${esc(user.name)}</b>: <b class="font-mono text-base">${generatedOTP}</b>`; }
+    function verifyAndResetPassword() { if (document.getElementById('fpOtpInput').value.trim() !== generatedOTP) return alert('Invalid OTP'); const np = document.getElementById('fpNewPass').value.trim(); if (!np) return alert('Enter password'); const u = db.users.find(x => (x.email || '').toLowerCase() === otpTargetEmail); if (u) { u.password = np; u.updatedAt = Date.now(); closeModal(); saveDB(`Password reset for ${u.name}`, 'UPDATE', 'Auth', u.email); alert('Password updated!'); } }
+
+    function exportBackup() { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(db, null, 2)], { type: 'application/json' })); a.download = getUserDriveFileName(); a.click(); addAudit('BACKUP', 'Settings', '-', `Downloaded JSON (${getUserKey()})`); localStorage.setItem(STORAGE_KEY, JSON.stringify(db)); }
+    function importBackup(e) { const f = e.target.files[0]; if (!f) return; const r = new FileReader(); r.onload = () => { try { db = normalizeDB(JSON.parse(r.result)); saveDB('Restored JSON backup', 'BACKUP', 'Settings'); alert('Restored!'); } catch { alert('Invalid JSON'); } }; r.readAsText(f); }
+
+    function openCameraScanner(target) { activeScanTarget = target; document.getElementById('scannerModal').classList.remove('hidden'); document.getElementById('scannerModal').classList.add('flex'); html5QrcodeScanner = new Html5Qrcode('reader'); html5QrcodeScanner.start({ facingMode: 'environment' }, { fps: 10, qrbox: 220 }, (txt) => { stopCameraScanner(); const p = db.products.find(x => x.sku.toLowerCase() === txt.toLowerCase()); if (activeScanTarget.startsWith('draft-')) { if (p) addDraftItem(activeScanTarget.split('-')[1], p.id); else alert('Not found: ' + txt); } else { handleGlobalSearch(txt); switchTab('inventory'); } }).catch(() => { stopCameraScanner(); alert('Camera unavailable (HTTPS required).'); }); }
+    function stopCameraScanner() { document.getElementById('scannerModal').classList.add('hidden'); document.getElementById('scannerModal').classList.remove('flex'); if (html5QrcodeScanner) { html5QrcodeScanner.stop().catch(() => {}); html5QrcodeScanner = null; } }
+
+    function showModal(title, html) { document.getElementById('modalTitle').textContent = title; document.getElementById('modalBody').innerHTML = html; document.getElementById('modalOverlay').classList.remove('hidden'); document.getElementById('modalOverlay').classList.add('flex'); }
+    function closeModal() { editingDocId = null; document.getElementById('modalOverlay').classList.add('hidden'); document.getElementById('modalOverlay').classList.remove('flex'); }
+
+    checkLoginState();
+  </script>
+</body>
+</html>
