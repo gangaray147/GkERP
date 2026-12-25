@@ -1125,7 +1125,39 @@
       if (id) db.products[db.products.findIndex(x => x.id === id)] = obj; else db.products.unshift(obj);
       closeModal(); saveDB(`Product: ${obj.name}`, id ? 'UPDATE' : 'CREATE', 'Inventory', obj.sku);
     }
-    function deleteProduct(id) { if (!confirm('Delete product?')) return; const p = db.products.find(x => x.id === id); db.products = db.products.filter(x => x.id !== id); markDeleted('products', id); saveDB(`Deleted product ${p?.name}`, 'DELETE', 'Inventory', p?.sku); }
+    function hasActivePurchaseForProduct(product) {
+      if (!product) return false;
+      const targetId = String(product.id ?? '');
+      const targetName = String(product.name || '').trim().toLowerCase();
+      const targetSerials = new Set((product.serials || []).map(s => String(s).trim().toLowerCase()).filter(Boolean));
+      const reversedRefs = new Set(
+        (db.purchases || [])
+          .filter(d => d.type === 'Purchase Return' && d.refDocNo)
+          .map(d => String(d.refDocNo))
+      );
+      return (db.purchases || []).some(doc => {
+        if (doc.type !== 'Purchase Bill') return false;
+        if (doc.status === 'Cancelled' || doc.reversalDocNo || reversedRefs.has(String(doc.docNo))) return false;
+        return (doc.items || []).some(it => {
+          const sameId = it.id != null && String(it.id) === targetId;
+          const sameName = it.name && String(it.name).trim().toLowerCase() === targetName;
+          const itSerials = String(it.serial || '').split(/[\n,;]+/).map(x => x.trim().toLowerCase()).filter(Boolean);
+          const sameSerial = itSerials.some(sn => targetSerials.has(sn));
+          return sameId || sameName || sameSerial;
+        });
+      });
+    }
+    function deleteProduct(id) {
+      const p = db.products.find(x => x.id === id);
+      if (!p) return;
+      if (hasActivePurchaseForProduct(p)) {
+        return alert(`Audit Lock: "${p.name}" ke against active Purchase Bill maujood hai. Bina Purchase Return ya Cancel kiye product delete nahi hoga.`);
+      }
+      if (!confirm('Delete product?')) return;
+      db.products = db.products.filter(x => x.id !== id);
+      markDeleted('products', id);
+      saveDB(`Deleted product ${p?.name}`, 'DELETE', 'Inventory', p?.sku);
+    }
 
     // 3 & 4. SALES & PURCHASE + E-INVOICE + EWB
     function setSalesFilter(f) { currentSalesFilter = f; document.querySelectorAll('.sales-chip').forEach(b => b.className = b.textContent.trim() === f ? 'sales-chip px-3 py-1.5 rounded-lg bg-blue-600 text-white font-medium' : 'sales-chip px-3 py-1.5 rounded-lg bg-white border'); renderSales(); }
@@ -1365,7 +1397,6 @@
       list.unshift(retDoc);
       applyStockDelta(mode, returnType, retDoc.items, false);
       syncAccountingForDoc(mode, retDoc);
-      markDeleted(col, id);
 
       closeModal();
       saveDB(`Cancelled ${doc.docNo} -> created ${returnType} ${retDocNo} (${reason.trim() || 'Cancelled'})`, 'UPDATE', isSale ? 'Sales' : 'Purchase', doc.docNo);
@@ -1525,7 +1556,7 @@
       if (editingDocId) {
         const idx = list.findIndex(x => x.id === editingDocId);
         if (idx !== -1) {
-          applyStockDelta(mode, list[idx].type, list[idx].items, true);
+          if (list[idx].status !== 'Cancelled') applyStockDelta(mode, list[idx].type, list[idx].items, true);
           list[idx] = { ...list[idx], updatedAt: Date.now(), type, date, dueDate, status, paymentType, party, mobile, email: partyObj?.email || '', gstin: partyGstin, po, address, shipToName: party, shipToAddress, shipToPhone: mobile, items: JSON.parse(JSON.stringify(draftItems)), taxable, gstAmt, cgst, sgst, igst, supplyScope, total: taxable + gstAmt };
           applyStockDelta(mode, type, list[idx].items, false); syncAccountingForDoc(mode, list[idx]);
           const id = list[idx].id, no = list[idx].docNo; editingDocId = null;
