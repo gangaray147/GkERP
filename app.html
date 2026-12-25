@@ -243,10 +243,29 @@
         <div id="reportContainer" class="bg-white rounded-xl border shadow-sm p-4 overflow-x-auto"></div>
       </section>
 
-      <!-- 8. SERVICE TICKETS -->
+      <!-- 8. JOB CARDS -->
       <section id="tab-service" class="tab-content space-y-4">
-        <div class="bg-white p-3 rounded-xl border shadow-sm flex justify-between items-center"><h3 class="font-semibold text-sm">Service Tickets</h3><button onclick="openTicketModal()" class="bg-blue-600 text-white px-3 py-1.5 rounded-lg text-xs">+ New Ticket</button></div>
-        <div class="bg-white rounded-xl border shadow-sm overflow-x-auto"><table class="w-full text-left text-xs whitespace-nowrap"><thead class="bg-slate-50 uppercase"><tr><th class="px-3 py-2.5">Ticket #</th><th class="px-3 py-2.5">Customer</th><th class="px-3 py-2.5">Device</th><th class="px-3 py-2.5">Issue</th><th class="px-3 py-2.5 text-right">Est. Cost</th><th class="px-3 py-2.5">Status</th><th class="px-3 py-2.5 text-right">Actions</th></tr></thead><tbody id="ticketsTable" class="divide-y"></tbody></table></div>
+        <div class="bg-white p-3 rounded-xl border shadow-sm flex flex-wrap justify-between items-center gap-2">
+          <div class="flex flex-wrap items-center gap-2">
+            <h3 class="font-semibold text-sm">Job Cards</h3>
+            <input id="jcSearch" type="text" placeholder="Search JC#, customer, serial, tech..." class="border rounded-lg px-2.5 py-1 text-xs w-52" oninput="renderTickets()" />
+            <select id="jcStatusFilter" class="border rounded-lg px-2 py-1 text-xs" onchange="renderTickets()">
+              <option value="">All Status</option><option>Open</option><option>In Progress</option><option>Waiting Parts</option><option>Closed</option>
+            </select>
+          </div>
+          <button onclick="openTicketModal()" class="bg-blue-600 text-white px-3 py-1.5 rounded-lg text-xs font-medium">+ New Job Card</button>
+        </div>
+        <div class="bg-white rounded-xl border shadow-sm overflow-x-auto">
+          <table class="w-full text-left text-xs whitespace-nowrap">
+            <thead class="bg-slate-50 uppercase">
+              <tr>
+                <th class="px-3 py-2.5">Job Card #</th><th class="px-3 py-2.5">Customer</th><th class="px-3 py-2.5">Device / Serial</th>
+                <th class="px-3 py-2.5">Tech / Warranty</th><th class="px-3 py-2.5 text-right">Total</th><th class="px-3 py-2.5">Status / Invoice</th><th class="px-3 py-2.5 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="ticketsTable" class="divide-y"></tbody>
+          </table>
+        </div>
       </section>
 
       <!-- 9. USERS & PARTIES -->
@@ -407,7 +426,7 @@
       { id: 'crm', label: 'CRM & AMC', icon: 'fa-handshake' },
       { id: 'accounting', label: 'Accounting', icon: 'fa-book-open' },
       { id: 'reports', label: 'Reports', icon: 'fa-chart-column' },
-      { id: 'service', label: 'Service Tickets', icon: 'fa-screwdriver-wrench' },
+      { id: 'service', label: 'Job Cards', icon: 'fa-screwdriver-wrench' },
       { id: 'parties', label: 'Users & Parties', icon: 'fa-users-gear' },
       { id: 'audit', label: 'Audit & History', icon: 'fa-clock-rotate-left' },
       { id: 'settings', label: 'Settings', icon: 'fa-gear' }
@@ -447,7 +466,16 @@
         { id: 2, autoRef: 'purchase-201', date: '2026-12-10', book: 'Bank', ledger: 'Purchase Payment PB-2026-00001', mode: 'Bank Transfer', debit: 24780, credit: 0 },
         { id: 3, autoRef: null, date: '2026-12-14', book: 'Cash', ledger: 'Office Electricity Bill', mode: 'Cash', debit: 2450, credit: 0 }
       ],
-      tickets: [{ id: 1, ticketNo: 'TKT-101', customer: 'Apex Retail Mart', mobile: '9811122334', device: 'Honeywell Scanner', issue: 'Low beep', estCost: 450, status: 'Open' }],
+      tickets: [{
+        id: 1, ticketNo: 'JC-101', date: '2026-12-25', estDelivery: '2026-12-27',
+        customer: 'Apex Retail Mart', mobile: '9811122334', email: 'billing@apexretail.in', gstin: '06AAACA1234B1Z1', address: 'Sector 14, Gurugram',
+        deviceType: 'Barcode Scanner', device: 'Honeywell Scanner', brandModel: 'Voyager 1250g', serialNo: 'SN-HW-101',
+        accessories: 'USB Cable, Stand', warrantyStatus: 'Out of Warranty', technician: 'Rahul Sharma', priority: 'Normal',
+        issue: 'Low beep', diagnosis: 'Buzzer / PCB check required',
+        parts: [{ id: 1, name: 'Ram 8GB DDR4', hsn: '8473', qty: 1, rate: 1200, gst: 18 }],
+        laborCharge: 450, laborGst: 18, estCost: 1866, advancePaid: 0,
+        status: 'Open', invoiceId: null, invoiceDocNo: null, closedAt: null, updatedAt: Date.now()
+      }],
       users: [
         { id: 1, name: 'Admin Owner', mobile: '9800000001', email: 'admin@gkerp.in', password: 'admin', role: 'Admin', menuPermissions: [...ALL_MENU_PERMISSIONS] },
         { id: 2, name: 'Rahul Sharma', mobile: '9800000002', email: 'rahul@gkerp.in', password: '1234', role: 'Staff', menuPermissions: ['Dashboard', 'Inventory', 'Sale Management', 'Purchase Management', 'Service Tickets'] }
@@ -1711,10 +1739,275 @@
     function printCurrentReport() { document.getElementById('printArea').innerHTML = `<div class="p-6 text-xs"><h1 class="text-lg font-bold mb-2">${esc(db.settings.company)} — ${currentReportType.toUpperCase()} REPORT</h1>${document.getElementById('reportContainer').innerHTML}</div>`; window.print(); }
     function exportReportCSV() { if (!activeReportRows.length) return; const cols = Object.keys(activeReportRows[0]), csv = [cols.join(','), ...activeReportRows.map(r => cols.map(c => `"${String(r[c]).replace(/"/g,'""')}"`).join(','))].join('\n'); const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); a.download = `gkerp-report-${currentReportType}.csv`; a.click(); }
 
-    function renderTickets() { document.getElementById('ticketsTable').innerHTML = db.tickets.map(t => `<tr><td class="px-3 py-2 font-semibold text-blue-600">${esc(t.ticketNo)}</td><td class="px-3 py-2">${esc(t.customer)}</td><td class="px-3 py-2">${esc(t.device)}</td><td class="px-3 py-2">${esc(t.issue)}</td><td class="px-3 py-2 text-right">${fmt(t.estCost)}</td><td class="px-3 py-2"><span class="px-2 py-0.5 rounded-full text-[10px] bg-amber-100 text-amber-700">${t.status}</span></td><td class="px-3 py-2 text-right space-x-2"><button onclick="openTicketModal(${t.id})" class="text-blue-600"><i class="fa-solid fa-pen"></i></button><button onclick="deleteTicket(${t.id})" class="text-rose-600"><i class="fa-solid fa-trash"></i></button></td></tr>`).join(''); }
-    function openTicketModal(id = null) { const t = id ? db.tickets.find(x => x.id === id) : { ticketNo: 'TKT-' + Math.floor(100 + Math.random() * 900), customer: '', device: '', issue: '', estCost: 0, status: 'Open' }; showModal('Ticket', `<div class="grid grid-cols-2 gap-2"><input id="tkNo" value="${esc(t.ticketNo)}" class="border rounded p-2" /><select id="tkSt" class="border rounded p-2">${['Open','In Progress','Closed'].map(s=>`<option ${t.status===s?'selected':''}>${s}</option>`).join('')}</select><input id="tkCu" value="${esc(t.customer)}" placeholder="Customer *" class="border rounded p-2" /><input id="tkDv" value="${esc(t.device)}" placeholder="Device" class="border rounded p-2" /><input id="tkCo" type="number" value="${t.estCost}" class="border rounded p-2" /><input id="tkIs" value="${esc(t.issue)}" placeholder="Issue *" class="border rounded p-2" /></div><button onclick="saveTicket(${id||'null'})" class="w-full bg-blue-600 text-white py-2 rounded-lg mt-2">Save</button>`); }
-    function saveTicket(id) { const c = document.getElementById('tkCu').value.trim(); if (!c) return; const o = { id: id || Date.now(), updatedAt: Date.now(), ticketNo: document.getElementById('tkNo').value, status: document.getElementById('tkSt').value, customer: c, device: document.getElementById('tkDv').value, estCost: Number(document.getElementById('tkCo').value) || 0, issue: document.getElementById('tkIs').value }; if (id) db.tickets[db.tickets.findIndex(x=>x.id===id)]=o; else db.tickets.unshift(o); closeModal(); saveDB(`Ticket ${o.ticketNo}`, id?'UPDATE':'CREATE', 'Service', o.ticketNo); }
-    function deleteTicket(id) { db.tickets = db.tickets.filter(x => x.id !== id); markDeleted('tickets', id); saveDB('Deleted ticket', 'DELETE', 'Service'); }
+    let jcDraftParts = [];
+    function calcJobCardTotals(parts, laborCharge, laborGst) {
+      let taxable = 0, gstAmt = 0;
+      (parts || []).forEach(p => {
+        const line = (Number(p.qty) || 1) * (Number(p.rate) || 0);
+        taxable += line;
+        gstAmt += line * ((Number(p.gst) || 0) / 100);
+      });
+      const lab = Number(laborCharge) || 0;
+      const labGst = lab * ((Number(laborGst) || 0) / 100);
+      taxable += lab;
+      gstAmt += labGst;
+      return { taxable, gstAmt, total: taxable + gstAmt };
+    }
+    function renderTickets() {
+      const q = (document.getElementById('jcSearch')?.value || '').toLowerCase();
+      const st = document.getElementById('jcStatusFilter')?.value || '';
+      const rows = (db.tickets || []).filter(t =>
+        (!st || t.status === st) &&
+        (!q || (t.ticketNo + ' ' + t.customer + ' ' + (t.serialNo||'') + ' ' + (t.technician||'') + ' ' + (t.device||'') + ' ' + (t.invoiceDocNo||'')).toLowerCase().includes(q))
+      );
+      document.getElementById('ticketsTable').innerHTML = rows.map(t => {
+        const calc = calcJobCardTotals(t.parts, t.laborCharge, t.laborGst);
+        const tot = (t.parts?.length || t.laborCharge) ? calc.total : (Number(t.estCost) || 0);
+        const badge = t.status === 'Closed' ? 'bg-emerald-100 text-emerald-700' : t.status === 'Waiting Parts' ? 'bg-amber-100 text-amber-700' : 'bg-blue-100 text-blue-700';
+        const invBtn = t.invoiceId
+          ? `<button onclick="openDocDetail('sale',${t.invoiceId})" class="text-emerald-700 font-semibold underline" title="View Invoice">${esc(t.invoiceDocNo||'Invoice')}</button>`
+          : (t.status === 'Closed' ? `<button onclick="convertJobCardToInvoice(${t.id})" class="bg-emerald-600 text-white px-2 py-0.5 rounded text-[10px] font-semibold">Create Invoice</button>` : '');
+        return `<tr class="hover:bg-slate-50">
+          <td class="px-3 py-2"><div class="font-semibold text-blue-600">${esc(t.ticketNo)}</div><div class="text-[10px] text-slate-400">${esc(t.date||'')}</div></td>
+          <td class="px-3 py-2"><div class="font-medium">${esc(t.customer)}</div><div class="text-[10px] text-slate-400">${esc(t.mobile||'')}</div></td>
+          <td class="px-3 py-2"><div class="font-medium">${esc(t.device||t.deviceType||'')}</div><div class="text-[10px] font-mono text-slate-500">S/N: ${esc(t.serialNo||'-')}</div></td>
+          <td class="px-3 py-2"><div>${esc(t.technician||'-')}</div><div class="text-[10px] text-slate-500">${esc(t.warrantyStatus||'Out of Warranty')}</div></td>
+          <td class="px-3 py-2 text-right font-bold">${fmt(tot)}<div class="text-[10px] text-slate-400">Adv: ${fmt(t.advancePaid||0)}</div></td>
+          <td class="px-3 py-2"><span class="px-2 py-0.5 rounded-full text-[10px] font-semibold ${badge}">${esc(t.status)}</span><div class="mt-0.5">${invBtn}</div></td>
+          <td class="px-3 py-2 text-right space-x-1.5">
+            <button onclick="printJobCard(${t.id})" class="text-slate-700" title="Print Job Card"><i class="fa-solid fa-print"></i></button>
+            <button onclick="openTicketModal(${t.id})" class="text-blue-600" title="Edit Job Card"><i class="fa-solid fa-pen"></i></button>
+            <button onclick="deleteTicket(${t.id})" class="text-rose-600" title="Delete Job Card"><i class="fa-solid fa-trash"></i></button>
+          </td>
+        </tr>`;
+      }).join('') || '<tr><td colspan="7" class="p-6 text-center text-slate-400">No Job Cards found</td></tr>';
+    }
+    function openTicketModal(id = null) {
+      const t = id ? db.tickets.find(x => x.id === id) : {
+        ticketNo: 'JC-' + Math.floor(1000 + Math.random() * 9000),
+        date: new Date().toISOString().split('T')[0], estDelivery: new Date().toISOString().split('T')[0],
+        customer: '', mobile: '', email: '', gstin: '', address: '',
+        deviceType: 'Laptop / Desktop', device: '', brandModel: '', serialNo: '',
+        accessories: '', warrantyStatus: 'Out of Warranty', technician: activeUser?.name || '', priority: 'Normal',
+        issue: '', diagnosis: '', parts: [], laborCharge: 0, laborGst: 18, estCost: 0, advancePaid: 0, status: 'Open'
+      };
+      jcDraftParts = JSON.parse(JSON.stringify(t.parts || []));
+      const custOpts = `<option value="">-- Select Customer --</option>` + db.parties.filter(p => p.type === 'Customer').map(p => `<option value="${esc(p.name)}" ${t.customer===p.name?'selected':''}>${esc(p.name)}</option>`).join('');
+      const prodOpts = db.products.map(p => `<option value="${p.id}">[${esc(p.sku)}] ${esc(p.name)} (Stk:${p.stock}) — ${fmt(p.sellPrice)}</option>`).join('');
+      showModal(id ? `Edit Job Card — ${t.ticketNo}` : 'New Job Card', `
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+          <div><label class="font-medium block mb-1">Job Card #</label><input id="tkNo" value="${esc(t.ticketNo)}" class="w-full border rounded-lg px-2 py-1.5 font-mono" /></div>
+          <div><label class="font-medium block mb-1">Date</label><input id="tkDate" type="date" value="${t.date || new Date().toISOString().split('T')[0]}" class="w-full border rounded-lg px-2 py-1.5" /></div>
+          <div><label class="font-medium block mb-1">Est. Delivery</label><input id="tkDel" type="date" value="${t.estDelivery || t.date || ''}" class="w-full border rounded-lg px-2 py-1.5" /></div>
+          <div><label class="font-medium block mb-1">Status</label><select id="tkSt" class="w-full border rounded-lg px-2 py-1.5">${['Open','In Progress','Waiting Parts','Closed'].map(s=>`<option ${t.status===s?'selected':''}>${s}</option>`).join('')}</select></div>
+          <div class="col-span-2"><label class="font-medium block mb-1">Customer *</label><div class="flex gap-1"><select onchange="if(this.value){document.getElementById('tkCu').value=this.value;const p=db.parties.find(x=>x.name===this.value);if(p){document.getElementById('tkMob').value=p.mobile||'';document.getElementById('tkEmail').value=p.email||'';document.getElementById('tkGstin').value=p.gstin||'';document.getElementById('tkAddr').value=p.address||'';}}" class="border rounded-lg px-2 py-1.5 w-1/2">${custOpts}</select><input id="tkCu" value="${esc(t.customer)}" placeholder="Customer Name *" class="border rounded-lg px-2 py-1.5 w-1/2" /></div></div>
+          <div><label class="font-medium block mb-1">Mobile</label><input id="tkMob" value="${esc(t.mobile||'')}" class="w-full border rounded-lg px-2 py-1.5" /></div>
+          <div><label class="font-medium block mb-1">GSTIN</label><input id="tkGstin" value="${esc(t.gstin||'')}" class="w-full border rounded-lg px-2 py-1.5 uppercase" /></div>
+          <div><label class="font-medium block mb-1">Email</label><input id="tkEmail" value="${esc(t.email||'')}" class="w-full border rounded-lg px-2 py-1.5" /></div>
+          <div><label class="font-medium block mb-1">Device Type</label><input id="tkDevType" value="${esc(t.deviceType||'')}" placeholder="Laptop / CCTV / POS" class="w-full border rounded-lg px-2 py-1.5" /></div>
+          <div><label class="font-medium block mb-1">Device / Model</label><input id="tkDv" value="${esc(t.device||'')}" placeholder="HP EliteBook / Model" class="w-full border rounded-lg px-2 py-1.5" /></div>
+          <div><label class="font-medium block mb-1">Serial No</label><div class="flex gap-1"><input id="tkSn" value="${esc(t.serialNo||'')}" class="w-full border rounded-lg px-2 py-1.5 font-mono" /><button type="button" onclick="openCameraScanner('jc-serial')" class="bg-indigo-600 text-white px-2 rounded-lg"><i class="fa-solid fa-barcode"></i></button></div></div>
+          <div><label class="font-medium block mb-1">Warranty</label><select id="tkWar" class="w-full border rounded-lg px-2 py-1.5">${['In Warranty','Out of Warranty','AMC Covered'].map(w=>`<option ${t.warrantyStatus===w?'selected':''}>${w}</option>`).join('')}</select></div>
+          <div><label class="font-medium block mb-1">Technician</label><input id="tkTech" value="${esc(t.technician||'')}" class="w-full border rounded-lg px-2 py-1.5" /></div>
+          <div><label class="font-medium block mb-1">Priority</label><select id="tkPrio" class="w-full border rounded-lg px-2 py-1.5">${['Low','Normal','High','Urgent'].map(pr=>`<option ${t.priority===pr?'selected':''}>${pr}</option>`).join('')}</select></div>
+          <div><label class="font-medium block mb-1">Accessories</label><input id="tkAcc" value="${esc(t.accessories||'')}" placeholder="Charger, Bag, Cable" class="w-full border rounded-lg px-2 py-1.5" /></div>
+          <div class="col-span-2 sm:col-span-4"><label class="font-medium block mb-1">Address</label><input id="tkAddr" value="${esc(t.address||'')}" class="w-full border rounded-lg px-2 py-1.5" /></div>
+          <div class="col-span-2"><label class="font-medium block mb-1">Reported Issue *</label><input id="tkIs" value="${esc(t.issue||'')}" class="w-full border rounded-lg px-2 py-1.5" /></div>
+          <div class="col-span-2"><label class="font-medium block mb-1">Diagnosis / Notes</label><input id="tkDiag" value="${esc(t.diagnosis||'')}" class="w-full border rounded-lg px-2 py-1.5" /></div>
+        </div>
+        <div class="border-t pt-2 space-y-2">
+          <div class="flex flex-wrap gap-2 items-center">
+            <select id="jcPartSelect" class="flex-1 min-w-[200px] border rounded-lg px-2 py-1.5">${prodOpts}</select>
+            <button type="button" onclick="addJcPartFromStock()" class="bg-slate-800 text-white px-3 py-1.5 rounded-lg">+ Add Spare Part</button>
+          </div>
+          <div id="jcPartsList" class="bg-slate-50 rounded-lg p-2 space-y-1"></div>
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            <div><label class="font-medium block mb-1">Labor / Service Fee</label><input id="tkLabor" type="number" min="0" value="${t.laborCharge||0}" oninput="renderJcParts()" class="w-full border rounded-lg px-2 py-1.5" /></div>
+            <div><label class="font-medium block mb-1">Labor GST %</label><input id="tkLaborGst" type="number" min="0" value="${t.laborGst??18}" oninput="renderJcParts()" class="w-full border rounded-lg px-2 py-1.5" /></div>
+            <div><label class="font-medium block mb-1">Advance Paid</label><input id="tkAdv" type="number" min="0" value="${t.advancePaid||0}" oninput="renderJcParts()" class="w-full border rounded-lg px-2 py-1.5" /></div>
+            <div class="bg-blue-50 border border-blue-200 rounded-lg p-2 text-right">
+              <div class="text-[10px] text-blue-700">Total / Balance</div>
+              <div id="jcTotalLabel" class="font-bold text-blue-900">₹0</div>
+            </div>
+          </div>
+        </div>
+        <div class="flex flex-wrap gap-2 pt-2">
+          <button onclick="saveTicket(${id||'null'}, false)" class="flex-1 bg-blue-600 text-white py-2.5 rounded-lg font-semibold">Save Job Card</button>
+          <button onclick="saveTicket(${id||'null'}, true)" class="flex-1 bg-emerald-600 text-white py-2.5 rounded-lg font-semibold"><i class="fa-solid fa-file-invoice mr-1"></i> Close Job Card &amp; Create Invoice</button>
+        </div>
+      `);
+      renderJcParts();
+    }
+    function addJcPartFromStock() {
+      const pid = Number(document.getElementById('jcPartSelect')?.value);
+      const p = db.products.find(x => x.id === pid);
+      if (!p) return;
+      jcDraftParts.push({ id: p.id, name: p.name, hsn: p.hsn || '8471', qty: 1, rate: p.sellPrice || 0, gst: p.gst ?? 18 });
+      renderJcParts();
+    }
+    function renderJcParts() {
+      const box = document.getElementById('jcPartsList');
+      if (!box) return;
+      box.innerHTML = jcDraftParts.map((it, i) => `
+        <div class="flex flex-wrap items-center justify-between gap-2 bg-white border rounded-lg px-2.5 py-1.5 text-xs">
+          <span class="font-medium flex-1">${esc(it.name)} <span class="text-[10px] text-slate-400">(HSN ${esc(it.hsn||'8471')})</span></span>
+          <label>Qty: <input type="number" min="1" value="${it.qty}" onchange="jcDraftParts[${i}].qty=Math.max(1,Number(this.value)||1);renderJcParts()" class="border rounded px-1.5 py-0.5 w-14" /></label>
+          <label>Rate: <input type="number" min="0" value="${it.rate}" onchange="jcDraftParts[${i}].rate=Math.max(0,Number(this.value)||0);renderJcParts()" class="border rounded px-1.5 py-0.5 w-20" /></label>
+          <label>GST%: <input type="number" min="0" value="${it.gst}" onchange="jcDraftParts[${i}].gst=Math.max(0,Number(this.value)||0);renderJcParts()" class="border rounded px-1.5 py-0.5 w-14" /></label>
+          <button type="button" onclick="jcDraftParts.splice(${i},1);renderJcParts()" class="text-rose-600 text-[11px]">Remove</button>
+        </div>
+      `).join('') || '<p class="text-center text-slate-400 py-1">No spare parts added</p>';
+      const lab = Number(document.getElementById('tkLabor')?.value) || 0;
+      const labGst = Number(document.getElementById('tkLaborGst')?.value) || 0;
+      const adv = Number(document.getElementById('tkAdv')?.value) || 0;
+      const calc = calcJobCardTotals(jcDraftParts, lab, labGst);
+      const lbl = document.getElementById('jcTotalLabel');
+      if (lbl) lbl.textContent = `${fmt(calc.total)} (Bal: ${fmt(Math.max(0, calc.total - adv))})`;
+    }
+    function saveTicket(id, closeAndInvoice = false) {
+      const c = document.getElementById('tkCu').value.trim();
+      if (!c) return alert('Customer name required');
+      const existing = id ? db.tickets.find(x => x.id === id) : null;
+      const laborCharge = Number(document.getElementById('tkLabor')?.value) || 0;
+      const laborGst = Number(document.getElementById('tkLaborGst')?.value) || 0;
+      const advancePaid = Number(document.getElementById('tkAdv')?.value) || 0;
+      const calc = calcJobCardTotals(jcDraftParts, laborCharge, laborGst);
+      const status = closeAndInvoice ? 'Closed' : document.getElementById('tkSt').value;
+      const o = {
+        ...(existing || {}),
+        id: id || Date.now(),
+        updatedAt: Date.now(),
+        ticketNo: document.getElementById('tkNo').value.trim() || ('JC-' + Date.now()),
+        date: document.getElementById('tkDate').value,
+        estDelivery: document.getElementById('tkDel').value,
+        customer: c,
+        mobile: document.getElementById('tkMob').value.trim(),
+        email: document.getElementById('tkEmail').value.trim(),
+        gstin: document.getElementById('tkGstin').value.trim().toUpperCase(),
+        address: document.getElementById('tkAddr').value.trim(),
+        deviceType: document.getElementById('tkDevType').value.trim(),
+        device: document.getElementById('tkDv').value.trim(),
+        serialNo: document.getElementById('tkSn').value.trim(),
+        warrantyStatus: document.getElementById('tkWar').value,
+        technician: document.getElementById('tkTech').value.trim(),
+        priority: document.getElementById('tkPrio').value,
+        accessories: document.getElementById('tkAcc').value.trim(),
+        issue: document.getElementById('tkIs').value.trim(),
+        diagnosis: document.getElementById('tkDiag').value.trim(),
+        parts: JSON.parse(JSON.stringify(jcDraftParts)),
+        laborCharge, laborGst, advancePaid,
+        estCost: calc.total,
+        status,
+        closedAt: status === 'Closed' ? (existing?.closedAt || new Date().toISOString().split('T')[0]) : null
+      };
+      if (id) db.tickets[db.tickets.findIndex(x => x.id === id)] = o;
+      else db.tickets.unshift(o);
+      closeModal();
+      saveDB(`Job Card ${o.ticketNo} (${o.status})`, id ? 'UPDATE' : 'CREATE', 'Job Cards', o.ticketNo);
+      if (closeAndInvoice) {
+        if (o.invoiceId && db.sales.some(s => s.id === o.invoiceId)) {
+          openDocDetail('sale', o.invoiceId);
+        } else {
+          convertJobCardToInvoice(o.id);
+        }
+      }
+    }
+    function convertJobCardToInvoice(jcId) {
+      const jc = db.tickets.find(x => x.id === jcId);
+      if (!jc) return;
+      if (jc.invoiceId && db.sales.some(s => s.id === jc.invoiceId)) {
+        return openDocDetail('sale', jc.invoiceId);
+      }
+      jc.status = 'Closed';
+      jc.closedAt = jc.closedAt || new Date().toISOString().split('T')[0];
+      const items = (jc.parts || []).map(p => ({
+        id: p.id || null,
+        name: p.name,
+        serial: jc.serialNo || '',
+        hsn: p.hsn || '8471',
+        qty: Number(p.qty) || 1,
+        price: Number(p.rate) || 0,
+        gst: Number(p.gst) ?? 18
+      }));
+      if ((Number(jc.laborCharge) || 0) > 0) {
+        items.push({
+          id: null,
+          name: `Service / Labor Charge (${jc.ticketNo} - ${jc.device || 'Repair'})`,
+          serial: jc.serialNo || '',
+          hsn: '9987',
+          qty: 1,
+          price: Number(jc.laborCharge) || 0,
+          gst: Number(jc.laborGst) ?? 18
+        });
+      }
+      if (!items.length) {
+        items.push({
+          id: null,
+          name: `Service Charge (${jc.ticketNo})`,
+          serial: jc.serialNo || '',
+          hsn: '9987',
+          qty: 1,
+          price: Number(jc.estCost) || 0,
+          gst: 18
+        });
+      }
+      let taxable = 0, gstAmt = 0;
+      items.forEach(it => { const t = it.qty * it.price; taxable += t; gstAmt += t * ((Number(it.gst) || 0) / 100); });
+      const cSt = (db.settings.gstin || '').slice(0, 2);
+      const pSt = (jc.gstin || '').slice(0, 2);
+      const supplyScope = (cSt && pSt && cSt !== pSt) ? 'Inter' : 'Intra';
+      const cgst = supplyScope === 'Inter' ? 0 : gstAmt / 2;
+      const sgst = supplyScope === 'Inter' ? 0 : gstAmt / 2;
+      const igst = supplyScope === 'Inter' ? gstAmt : 0;
+      const total = taxable + gstAmt;
+      const adv = Number(jc.advancePaid) || 0;
+      const docNo = nextDocNo(db.sales, db.settings.prefix || 'INV-');
+      const inv = {
+        id: Date.now() + Math.floor(Math.random() * 1000),
+        updatedAt: Date.now(),
+        docNo,
+        type: 'Invoice',
+        date: new Date().toISOString().split('T')[0],
+        dueDate: new Date().toISOString().split('T')[0],
+        po: jc.ticketNo,
+        party: jc.customer,
+        mobile: jc.mobile || '',
+        email: jc.email || '',
+        gstin: jc.gstin || '',
+        address: jc.address || '',
+        shipToName: jc.customer,
+        shipToAddress: jc.address || '',
+        serial: jc.serialNo || '-',
+        items,
+        taxable, gstAmt, cgst, sgst, igst, supplyScope, total,
+        advancePaid: adv,
+        paymentType: adv >= total ? 'Cash' : 'Credit',
+        status: adv >= total ? 'Paid' : 'Pending',
+        eInvoice: null, eWayBill: null,
+        jobCardId: jc.id, jobCardNo: jc.ticketNo
+      };
+      db.sales.unshift(inv);
+      const stockItems = items.filter(it => it.id != null && db.products.some(p => String(p.id) === String(it.id)));
+      if (stockItems.length) applyStockDelta('sale', 'Invoice', stockItems, false);
+      syncAccountingForDoc('sale', inv);
+      jc.invoiceId = inv.id;
+      jc.invoiceDocNo = inv.docNo;
+      jc.updatedAt = Date.now();
+      saveDB(`Closed Job Card ${jc.ticketNo} -> Created Invoice ${inv.docNo}`, 'CREATE', 'Sales', inv.docNo);
+      openDocDetail('sale', inv.id);
+    }
+    function printJobCard(id) {
+      const t = db.tickets.find(x => x.id === id); if (!t) return;
+      const calc = calcJobCardTotals(t.parts, t.laborCharge, t.laborGst);
+      document.getElementById('printArea').innerHTML = `<div class="invoice-sheet p-6 text-xs border border-slate-400"><div class="flex justify-between border-b-2 border-black pb-3 mb-4"><div><h1 class="text-xl font-extrabold">JOB CARD</h1><p><b>${esc(db.settings.company)}</b> | GSTIN: ${esc(db.settings.gstin)}</p></div><div class="text-right"><div class="text-lg font-bold">${esc(t.ticketNo)}</div><div>Date: ${esc(t.date||'')} | Status: <b>${esc(t.status)}</b></div></div></div><div class="grid grid-cols-2 gap-4 mb-4"><div class="border p-3"><b>CUSTOMER</b><br/>${esc(t.customer)}<br/>Ph: ${esc(t.mobile||'-')}<br/>${esc(t.address||'')}</div><div class="border p-3"><b>DEVICE DETAILS</b><br/>${esc(t.deviceType||'')} - ${esc(t.device||'')}<br/>Serial: <b>${esc(t.serialNo||'-')}</b><br/>Warranty: ${esc(t.warrantyStatus||'-')}<br/>Tech: ${esc(t.technician||'-')}</div></div><div class="mb-3"><b>Issue:</b> ${esc(t.issue||'')} | <b>Diagnosis:</b> ${esc(t.diagnosis||'')}</div><table class="w-full border-collapse border text-xs mb-3"><thead><tr class="bg-slate-100"><th class="border p-2">Spare Part / Item</th><th class="border p-2">Qty</th><th class="border p-2 text-right">Rate</th><th class="border p-2 text-right">GST%</th></tr></thead><tbody>${(t.parts||[]).map(p=>`<tr><td class="border p-2">${esc(p.name)}</td><td class="border p-2">${p.qty}</td><td class="border p-2 text-right">${fmt(p.rate)}</td><td class="border p-2 text-right">${p.gst}%</td></tr>`).join('') || '<tr><td colspan="4" class="border p-2 text-center">No spare parts</td></tr>'}</tbody></table><div class="text-right space-y-1"><div>Labor Charge: <b>${fmt(t.laborCharge||0)}</b> (GST ${t.laborGst??18}%)</div><div>Advance Paid: <b>${fmt(t.advancePaid||0)}</b></div><div class="text-base font-bold">Total: ${fmt(calc.total)}</div></div></div>`;
+      window.print();
+    }
+    function deleteTicket(id) {
+      if (!confirm('Delete this Job Card?')) return;
+      db.tickets = db.tickets.filter(x => x.id !== id);
+      markDeleted('tickets', id);
+      saveDB('Deleted Job Card', 'DELETE', 'Job Cards');
+    }
 
     function renderParties() {
       document.getElementById('partiesTable').innerHTML = db.parties.map(p => `<tr><td class="px-3 py-2"><b>${esc(p.name)}</b> <span class="text-[10px] px-1.5 rounded bg-blue-50 text-blue-700">${p.type}</span></td><td class="px-3 py-2">${esc(p.mobile)}<div class="text-[10px] text-slate-400">${esc(p.email)}</div></td><td class="px-3 py-2 font-mono text-[11px]">${esc(p.gstin || '-')}</td><td class="px-3 py-2 text-right space-x-2"><button onclick="openPartyModal(${p.id})" class="text-blue-600"><i class="fa-solid fa-pen"></i></button><button onclick="deleteParty(${p.id})" class="text-rose-600"><i class="fa-solid fa-trash"></i></button></td></tr>`).join('');
@@ -1770,6 +2063,11 @@
         const serials = field.value.split(/[\n,]+/).map(x=>x.trim()).filter(Boolean);
         if (!serials.includes(code)) serials.push(code);
         field.value = serials.join('\n');
+        return;
+      }
+      if (activeScanTarget === 'jc-serial') {
+        const field = document.getElementById('tkSn');
+        if (field) field.value = code;
         return;
       }
       if (activeScanTarget === 'manual-serial') {
