@@ -32,7 +32,7 @@
 <body class="bg-slate-100 text-slate-800 h-screen overflow-hidden flex flex-col md:flex-row">
 
   <!-- LOGIN OVERLAY -->
-    <a href="/" class="no-print fixed top-2 left-2 z-[105] text-white bg-slate-700 rounded-lg px-3 py-2 text-xs">About GkERP-Pro</a>
+<a href="/" class="no-print fixed top-2 left-2 z-[105] text-white bg-slate-700 rounded-lg px-3 py-2 text-xs">About GkERP-Pro</a>
   <div id="loginOverlay" class="no-print fixed inset-0 bg-slate-900/95 z-[100] flex items-center justify-center p-4">
     <div class="bg-white rounded-2xl shadow-2xl w-full max-w-sm p-6 space-y-3">
       <div class="text-center">
@@ -395,7 +395,7 @@
       navigator.serviceWorker.register('/sw.js').catch(() => {});
     }
 
-    const DEFAULT_GOOGLE_CLIENT_ID = '231060881173-1njphh5nkuavmsmgmp6naggp6odic0hh.apps.googleusercontent.com';
+    const DEFAULT_GOOGLE_CLIENT_ID = '893401445985-hibblbq0tlunaefop2k0mm1cio69di4h.apps.googleusercontent.com';
     const NAV_ITEMS = [
       { id: 'dashboard', label: 'Dashboard', icon: 'fa-chart-pie' },
       { id: 'inventory', label: 'Inventory', icon: 'fa-boxes-stacked' },
@@ -459,7 +459,7 @@
 
     function normalizeDB(d) {
       if (!d.settings) d.settings = { ...DEFAULT_DB.settings };
-      if (!d.settings.googleClientId) d.settings.googleClientId = DEFAULT_GOOGLE_CLIENT_ID;
+      if (!d.settings.googleClientId || d.settings.googleClientId === '231060881173-1njphh5nkuavmsmgmp6naggp6odic0hh.apps.googleusercontent.com') d.settings.googleClientId = DEFAULT_GOOGLE_CLIENT_ID;
       if (!d.userBackupPrefs) d.userBackupPrefs = {};
       if (!Array.isArray(d._deleted)) d._deleted = [];
       if (!Array.isArray(d.auditLogs)) d.auditLogs = [];
@@ -675,7 +675,7 @@
     }
 
     function connectGoogleAccount(isLogin = false) {
-      if (!location.protocol.startsWith('http')) return alert('Google Login sirf live HTTPS URL (https://gkerp-pro.netlify.app) par chalta hai. Offline demo ke liye "1-Click Quick Demo" use karein!');
+      if (!location.protocol.startsWith('http')) return alert('Google Login sirf live HTTPS URL (https://gkerp.netlify.app) par chalta hai. Offline demo ke liye "1-Click Quick Demo" use karein!');
       if (typeof google === 'undefined' || !google.accounts?.oauth2) return alert('Google script load ho rahi hai, 2 second baad try karein.');
       const clientId = (document.getElementById('setGoogleClientId')?.value?.trim() || db.settings.googleClientId || DEFAULT_GOOGLE_CLIENT_ID).replace(/^https?:\/\//i, '');
       db.settings.googleClientId = clientId;

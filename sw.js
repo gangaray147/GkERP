@@ -1,4 +1,4 @@
-const CACHE_NAME = 'gkerp-pro-v5';
+const CACHE_NAME = 'gkerp-pro-v6';
 const ASSETS = ['/', '/index.html', '/app.html', '/privacy-policy/', '/manifest.json'];
 
 self.addEventListener('install', (e) => {
@@ -18,6 +18,6 @@ self.addEventListener('activate', (e) => {
 self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET') return;
   e.respondWith(
-    fetch(e.request).catch(() => caches.match(e.request).then((r) => r || caches.match(new URL(e.request.url).pathname) || caches.match('/index.html')))
+    fetch(e.request).catch(() => caches.match(e.request).then((r) => r || caches.match('/index.html')))
   );
 });
