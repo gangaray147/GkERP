@@ -452,7 +452,7 @@
       auditLogs: [{ id: 1, time: new Date().toLocaleString('en-IN'), user: 'System', role: 'System', action: 'CREATE', module: 'Settings', docNo: '-', details: 'GkERP Commercial Suite initialized.' }]
     };
 
-    const STORAGE_KEY = 'gkerp_db';
+    let STORAGE_KEY = 'gkerp_db'; // legacy/demo storage stays separate from Google customer profiles
     let rawSaved = localStorage.getItem(STORAGE_KEY) || localStorage.getItem('proledger_erp_db');
     let db = rawSaved ? JSON.parse(rawSaved) : JSON.parse(JSON.stringify(DEFAULT_DB));
     if (db.settings?.company === 'AGK Business') db.settings.company = 'GkERP';
@@ -471,13 +471,14 @@
 
     let currentSalesFilter = 'All', currentPurchFilter = 'All', currentReportType = 'gstr1', currentGlobalQuery = '';
     let html5QrcodeScanner = null, activeScanTarget = 'global', draftItems = [], editingDocId = null, generatedOTP = null, otpTargetEmail = null;
-    let activeUser = JSON.parse(sessionStorage.getItem('gkerp_session_user') || 'null');
+    let activeUser = null; // reauthorize Google on each new page load; do not trust a cached session
     let googleAccessToken = null, connectedGoogleEmail = '', pcFileHandle = null, autoBackupTimer = null, activeReportRows = [], localUnsynced = false;
 
+    let googleAccountSub = null;
     const fmt = (n) => `${db.settings.currency || '₹'}${Number(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
     function getUserKey() { return (activeUser?.email || 'default').toLowerCase(); }
     function getUserBackupPref() { const k = getUserKey(); if (!db.userBackupPrefs[k]) db.userBackupPrefs[k] = { autoDriveBackup: true, autoPcBackup: false }; return db.userBackupPrefs[k]; }
-    function getUserDriveFileName() { return `GkERP-Backup-${slug(db.settings.company)}-${slug(getUserKey())}.json`; }
+    function getUserDriveFileName() { return googleAccountSub ? `GkERP-Pro-${googleAccountSub}-backup.json` : `GkERP-Backup-${slug(db.settings.company)}-${slug(getUserKey())}.json`; }
     function markDeleted(col, id) { db._deleted.unshift({ col, id: String(id) }); if (db._deleted.length > 200) db._deleted.length = 200; }
 
     function addAudit(action, module, docNo, details) {
@@ -500,6 +501,65 @@
     }
 
     // ===== AUTH & WIZARD =====
+    function blankCustomerDB() {
+      const fresh = JSON.parse(JSON.stringify(DEFAULT_DB));
+      ['products','sales','purchases','leads','amcs','accounting','tickets','auditLogs'].forEach(k => fresh[k] = []);
+      fresh.parties = []; fresh.users = [];
+      fresh.settings = { ...DEFAULT_DB.settings, company:'', gstin:'', phone:'', email:'', address:'', upiId:'', smtpUser:'', smtpPass:'', googleClientId:DEFAULT_GOOGLE_CLIENT_ID };
+      const clean = normalizeDB(fresh); clean.users = []; return clean;
+    }
+    function showCustomerRegistration(info) {
+      showModal('Register Your Business (Google Account)', `
+        <p class="bg-blue-50 p-3 rounded-lg">Google account: <b>${esc(info.email)}</b>. If you already registered on another device, do NOT create a new business here. Restore your existing Google Drive backup first using your original device or support migration.</p>
+        <label class="block">Business Name *<input id="regCompany" maxlength="100" class="w-full border rounded p-2" required></label>
+        <label class="block">Owner Name *<input id="regOwner" maxlength="100" value="${esc(info.name || '')}" class="w-full border rounded p-2" required></label>
+        <label class="block">Phone<input id="regPhone" maxlength="20" class="w-full border rounded p-2"></label>
+        <label class="block">GSTIN<input id="regGstin" maxlength="15" class="w-full border rounded p-2"></label>
+        <label class="block">Address<input id="regAddress" maxlength="250" class="w-full border rounded p-2"></label>
+        <button type="button" onclick="completeCustomerRegistration()" class="bg-blue-600 text-white w-full p-2 rounded">Create My ERP Account</button>`);
+    }
+    let pendingGoogleProfile = null;
+    function completeCustomerRegistration() {
+      if (!pendingGoogleProfile || !googleAccessToken || !googleAccountSub) return alert('Please reconnect Google.');
+      const company = document.getElementById('regCompany').value.trim();
+      const owner = document.getElementById('regOwner').value.trim();
+      if (!company || !owner) return alert('Business Name and Owner Name are required.');
+      db._googleSub = googleAccountSub;
+      db.settings.company = company;
+      db.settings.email = pendingGoogleProfile.email;
+      db.settings.phone = document.getElementById('regPhone').value.trim();
+      db.settings.gstin = document.getElementById('regGstin').value.trim().toUpperCase();
+      db.settings.address = document.getElementById('regAddress').value.trim();
+      activeUser = { id:googleAccountSub, name:owner, email:pendingGoogleProfile.email, role:'Admin', menuPermissions:[...ALL_MENU_PERMISSIONS], googleSub:googleAccountSub };
+      db.users = [{...activeUser}];
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(db));
+      pendingGoogleProfile = null;
+      closeModal(); checkLoginState();
+      alert('Business registered. Please use Push Now in Settings to create the first Drive backup.');
+    }
+    function activateGoogleCustomer(info) {
+      if (!info?.sub || !info?.email || !info.email_verified) throw new Error('Google did not return a verified account identity.');
+      googleAccountSub = String(info.sub);
+      STORAGE_KEY = 'gkerp_customer_' + googleAccountSub;
+      const saved = localStorage.getItem(STORAGE_KEY);
+      db = saved ? normalizeDB(JSON.parse(saved)) : blankCustomerDB();
+      if (saved && db._googleSub !== googleAccountSub) throw new Error('Stored account identity mismatch.');
+      db.settings.googleClientId = DEFAULT_GOOGLE_CLIENT_ID;
+      connectedGoogleEmail = info.email;
+      localUnsynced = false;
+      pcFileHandle = null;
+      if (!saved) {
+        activeUser = null;
+        pendingGoogleProfile = info;
+        showCustomerRegistration(info);
+        return false;
+      }
+      const owner = db.users.find(u => u.googleSub === googleAccountSub);
+      if (!owner) throw new Error('Account profile mismatch. Export a backup and contact support.');
+      activeUser = {...owner, role:'Admin', menuPermissions:[...ALL_MENU_PERMISSIONS]};
+      checkLoginState();
+      return true;
+    }
     function checkLoginState() {
       document.getElementById('loginAppTitle').textContent = 'GkERP-Pro Login';
       const overlay = document.getElementById('loginOverlay');
@@ -513,6 +573,7 @@
     }
 
     function loginWithCredentials() {
+      if (googleAccountSub) return alert('Log out of Google account before using local demo login.');
       const email = (document.getElementById('loginEmail').value || '').trim().toLowerCase();
       const pass = (document.getElementById('loginPass').value || '').trim();
       const user = db.users.find(u => (u.email || '').toLowerCase() === email && String(u.password) === pass);
@@ -525,6 +586,7 @@
     }
 
     function quickDemoLogin() {
+      if (googleAccountSub) return alert('Log out before switching to demo mode.');
       const admin = db.users.find(u => u.role === 'Admin') || db.users[0];
       activeUser = { ...admin, menuPermissions: [...ALL_MENU_PERMISSIONS] };
       sessionStorage.setItem('gkerp_session_user', JSON.stringify(activeUser));
@@ -534,6 +596,7 @@
     }
 
     function resetDemoDatabase() {
+      if (googleAccountSub) return alert('Customer data cannot be reset from demo reset.');
       if (!confirm('Reset all data to factory default?')) return;
       localStorage.removeItem(STORAGE_KEY);
       localStorage.removeItem('proledger_erp_db');
@@ -547,12 +610,15 @@
       addAudit('LOGOUT', 'Auth', '-', `${activeUser?.name || 'User'} logged out`);
       localStorage.setItem(STORAGE_KEY, JSON.stringify(db));
       sessionStorage.removeItem('gkerp_session_user');
-      activeUser = null; googleAccessToken = null; connectedGoogleEmail = ''; pcFileHandle = null;
+      activeUser = null; googleAccessToken = null; connectedGoogleEmail = ''; pcFileHandle = null; googleAccountSub = null; pendingGoogleProfile = null;
+      STORAGE_KEY = 'gkerp_db';
+      db = normalizeDB(JSON.parse(localStorage.getItem(STORAGE_KEY) || JSON.stringify(DEFAULT_DB)));
       updateSyncIndicators('Sync Drive', 'slate');
       checkLoginState();
     }
 
     function openSetupWizard() {
+      if (googleAccountSub) return alert('Use Settings to update your registered business details.');
       showModal('New Client / White-Label Setup Wizard', `
         <p class="text-slate-600 bg-indigo-50 border border-indigo-200 p-2.5 rounded-lg">Kisi naye buyer/business ke liye software configure karein.</p>
         <div class="grid sm:grid-cols-2 gap-2.5 text-xs">
@@ -688,18 +754,22 @@
           try {
             const u = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', { headers: { Authorization: `Bearer ${googleAccessToken}` } }).then(r => r.json());
             connectedGoogleEmail = u.email || '';
-            if (isLogin) {
-              activeUser = db.users.find(x => (x.email || '').toLowerCase() === (u.email || '').toLowerCase()) || { name: u.name || u.email, email: u.email, role: 'Admin', menuPermissions: [...ALL_MENU_PERMISSIONS] };
-              sessionStorage.setItem('gkerp_session_user', JSON.stringify(activeUser));
-              addAudit('LOGIN', 'Auth', '-', `${activeUser.name} logged in via Google`);
-              localStorage.setItem(STORAGE_KEY, JSON.stringify(db));
-              checkLoginState();
+              if (!u.email || !u.sub || u.email_verified !== true) throw new Error('Google account identity was not verified.');
+              if (isLogin) {
+                const registered = activateGoogleCustomer(u);
+                if (!registered) return;
+              } else if (googleAccountSub && u.sub !== googleAccountSub) {
+                googleAccessToken = null;
+                throw new Error('Connected Google account differs from the logged-in customer. Sign out and reconnect.');
+              } else if (!googleAccountSub) {
+                throw new Error('First sign in with Google to select your customer profile.');
+              }
+              updateSyncIndicators('Connected to Google', 'emerald');
+              if (activeUser) await smartSyncWithDrive(false);
+            } catch (err) {
+              googleAccessToken = null;
+              alert('Google account connection failed: ' + (err.message || err));
             }
-          } catch {
-            if (isLogin) { activeUser = db.users[0]; sessionStorage.setItem('gkerp_session_user', JSON.stringify(activeUser)); checkLoginState(); }
-          }
-          updateSyncIndicators(connectedGoogleEmail ? `Synced` : 'Connected ✓', 'emerald');
-          await smartSyncWithDrive(false);
         }
       });
       client.requestAccessToken({ prompt: isLogin ? 'select_account' : 'consent' });
@@ -736,7 +806,7 @@
     }
 
     async function findDriveBackupFile() {
-      const names = [getUserDriveFileName(), `ProLedger-Backup-${slug(db.settings.company)}-${slug(getUserKey())}.json`, 'ProLedger-ERP-Backup.json'];
+      const names = googleAccountSub ? [getUserDriveFileName()] : [getUserDriveFileName(), `ProLedger-Backup-${slug(db.settings.company)}-${slug(getUserKey())}.json`, 'ProLedger-ERP-Backup.json'];
       for (const n of names) {
         const s = await fetch(`https://www.googleapis.com/drive/v3/files?q=name='${n}' and trashed=false&fields=files(id,modifiedTime,name)`, { headers: { Authorization: `Bearer ${googleAccessToken}` } }).then(r => r.json());
         if (s.files?.length) return s.files[0];
@@ -783,7 +853,9 @@
       if (!googleAccessToken) { if (showAlert) alert('Pehle Connect / Sync Google karein.'); return; }
       try {
         const name = getUserDriveFileName();
-        const s = await fetch(`https://www.googleapis.com/drive/v3/files?q=name='${name}' and trashed=false&fields=files(id,modifiedTime)`, { headers: { Authorization: `Bearer ${googleAccessToken}` } }).then(r => r.json());
+        const resp = await fetch(`https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent("name='" + name + "' and trashed=false")}&fields=files(id,modifiedTime)`, { headers: { Authorization: `Bearer ${googleAccessToken}` } });
+        if (!resp.ok) throw new Error('Drive file list HTTP ' + resp.status + ': ' + (await resp.text()).slice(0,300));
+        const s = await resp.json();
         const f = s.files?.[0];
         if (f && new Date(f.modifiedTime).getTime() > Number(db._lastSyncedDriveTime || 0) + 2000) {
           const remoteDB = normalizeDB(await fetch(`https://www.googleapis.com/drive/v3/files/${f.id}?alt=media`, { headers: { Authorization: `Bearer ${googleAccessToken}` } }).then(r => r.json()));
@@ -795,7 +867,7 @@
         form.append('file', new Blob([JSON.stringify(db, null, 2)], { type: 'application/json' }));
         const url = f ? `https://www.googleapis.com/upload/drive/v3/files/${f.id}?uploadType=multipart` : `https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart`;
         const res = await fetch(url, { method: f ? 'PATCH' : 'POST', headers: { Authorization: `Bearer ${googleAccessToken}` }, body: form });
-        if (!res.ok) throw new Error();
+        if (!res.ok) { const text = await res.text(); throw new Error('Drive upload HTTP ' + res.status + ': ' + text.slice(0,350)); }
         db._lastSyncedDriveTime = Date.now();
         localUnsynced = false;
         localStorage.setItem(STORAGE_KEY, JSON.stringify(db));
@@ -803,9 +875,10 @@
         document.getElementById('backupSyncStatus').textContent = `Drive Synced: ${t}`;
         updateSyncIndicators(`Synced ${t}`, 'emerald');
         if (showAlert) alert(`Google Drive par "${name}" sync ho gayi!`);
-      } catch {
+      } catch (e) {
+        console.error('Drive upload failed',e);
         updateSyncIndicators('Tap to Sync', 'amber');
-        if (showAlert) alert('Drive sync fail: Dobara Connect Google karein.');
+        if (showAlert) alert('Drive sync failed: ' + (e.message || e));
       }
     }
 
@@ -1268,7 +1341,7 @@
     function verifyAndResetPassword() { if (document.getElementById('fpOtpInput').value.trim() !== generatedOTP) return alert('Invalid OTP'); const np = document.getElementById('fpNewPass').value.trim(); if (!np) return alert('Enter password'); const u = db.users.find(x => (x.email || '').toLowerCase() === otpTargetEmail); if (u) { u.password = np; u.updatedAt = Date.now(); closeModal(); saveDB(`Password reset for ${u.name}`, 'UPDATE', 'Auth', u.email); alert('Password updated!'); } }
 
     function exportBackup() { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(db, null, 2)], { type: 'application/json' })); a.download = getUserDriveFileName(); a.click(); addAudit('BACKUP', 'Settings', '-', `Downloaded JSON (${getUserKey()})`); localStorage.setItem(STORAGE_KEY, JSON.stringify(db)); }
-    function importBackup(e) { const f = e.target.files[0]; if (!f) return; const r = new FileReader(); r.onload = () => { try { db = normalizeDB(JSON.parse(r.result)); saveDB('Restored JSON backup', 'BACKUP', 'Settings'); alert('Restored!'); } catch { alert('Invalid JSON'); } }; r.readAsText(f); }
+    function importBackup(e) { const f = e.target.files[0]; if (!f) return; const r = new FileReader(); r.onload = () => { try { const imported = JSON.parse(r.result); if (googleAccountSub && imported._googleSub && imported._googleSub !== googleAccountSub) throw new Error('Backup belongs to another Google account'); db = normalizeDB(imported); db._googleSub = googleAccountSub || null; saveDB('Restored JSON backup', 'BACKUP', 'Settings'); alert('Restored!'); } catch { alert('Invalid JSON'); } }; r.readAsText(f); }
 
     function openCameraScanner(target) { activeScanTarget = target; document.getElementById('scannerModal').classList.remove('hidden'); document.getElementById('scannerModal').classList.add('flex'); html5QrcodeScanner = new Html5Qrcode('reader'); html5QrcodeScanner.start({ facingMode: 'environment' }, { fps: 10, qrbox: 220 }, (txt) => { stopCameraScanner(); const p = db.products.find(x => x.sku.toLowerCase() === txt.toLowerCase()); if (activeScanTarget.startsWith('draft-')) { if (p) addDraftItem(activeScanTarget.split('-')[1], p.id); else alert('Not found: ' + txt); } else { handleGlobalSearch(txt); switchTab('inventory'); } }).catch(() => { stopCameraScanner(); alert('Camera unavailable (HTTPS required).'); }); }
     function stopCameraScanner() { document.getElementById('scannerModal').classList.add('hidden'); document.getElementById('scannerModal').classList.remove('flex'); if (html5QrcodeScanner) { html5QrcodeScanner.stop().catch(() => {}); html5QrcodeScanner = null; } }
