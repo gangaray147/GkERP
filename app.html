@@ -41,20 +41,20 @@
       </div>
       <div class="space-y-2 text-xs">
         <div><label class="font-medium block mb-1">Email</label><input id="loginEmail" type="email" value="admin@gkerp.in" class="w-full border rounded-lg px-3 py-2 outline-none focus:border-blue-600" /></div>
-        <div><label class="font-medium block mb-1">Password</label><input id="loginPass" type="password" value="admin" class="w-full border rounded-lg px-3 py-2 outline-none focus:border-blue-600" onkeydown="if(event.key==='Enter') loginWithCredentials()" /></div>
+        <div><label class="font-medium block mb-1">Password</label><input id="loginPass" type="password" value="admin" class="w-full border rounded-lg px-3 py-2 outline-none focus:border-blue-600" onkeydown="if(event.key==='Enter') loginStaff()" /></div>
         <div class="flex justify-between items-center text-[11px]">
           <button type="button" onclick="openSetupWizard()" class="text-indigo-600 hover:underline font-medium"><i class="fa-solid fa-wand-magic-sparkles"></i> New Client Setup</button>
           <button type="button" onclick="openForgotPasswordModal()" class="text-blue-600 hover:underline font-medium">Forgot Password?</button>
         </div>
-        <button type="button" onclick="loginWithCredentials()" class="w-full bg-blue-600 hover:bg-blue-700 text-white py-2.5 rounded-lg font-semibold">Login with Email</button>
-        <button type="button" onclick="quickDemoLogin()" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white py-2 rounded-lg font-semibold"><i class="fa-solid fa-bolt mr-1"></i> 1-Click Quick Demo (Admin)</button>
+        <button type="button" onclick="loginStaff()" class="w-full bg-blue-600 hover:bg-blue-700 text-white py-2.5 rounded-lg font-semibold">Staff Login</button>
+        <button type="button" onclick="quickDemoLogin()" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white py-2 rounded-lg font-semibold"><i class="fa-solid fa-bolt mr-1"></i> Demo Login</button>
       </div>
       <div class="relative flex py-1 items-center"><div class="flex-grow border-t border-slate-200"></div><span class="mx-3 text-[11px] text-slate-400">OR</span><div class="flex-grow border-t border-slate-200"></div></div>
       <button type="button" onclick="connectGoogleAccount(true)" class="w-full border border-slate-300 hover:bg-slate-50 text-slate-700 py-2.5 rounded-lg text-xs font-semibold flex items-center justify-center gap-2">
         <img src="https://www.gstatic.com/firebasejs/ui/2.0.0/images/auth/google.svg" class="w-4 h-4" alt="G" /> Login &amp; Sync Own Google Drive
       </button>
       <div class="flex justify-between text-[10px] text-slate-400 pt-1">
-        <span>Demo: admin@gkerp.in / admin</span>
+        <span>Staff: use credentials created by business Admin</span>
         <button type="button" onclick="resetDemoDatabase()" class="hover:text-rose-600 underline">Reset DB</button>
       </div>
     </div>
@@ -636,6 +636,37 @@
       restorePcHandleFromIDB();
     }
 
+    function loginStaff() {
+      if (activeUser) return alert('Please logout before switching accounts.');
+      const email = (document.getElementById('loginEmail').value || '').trim().toLowerCase();
+      const pass = document.getElementById('loginPass').value;
+      if (!email || !pass) return alert('Enter staff email and password.');
+      // Local-only staff access: owner must have opened this business in this browser before.
+      const candidates = [];
+      for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i);
+        if (!key || !key.startsWith('gkerp_customer_')) continue;
+        try {
+          const data = JSON.parse(localStorage.getItem(key));
+          const staff = (data.users || []).find(u =>
+            ['Staff','Manager'].includes(u.role) &&
+            String(u.email || '').toLowerCase() === email && String(u.password || '') === pass);
+          if (staff && data._googleSub === key.slice('gkerp_customer_'.length)) candidates.push({key,data,staff});
+        } catch(e) { console.warn('Skipping unreadable customer profile',key); }
+      }
+      if (candidates.length !== 1) return alert(candidates.length ? 'Staff belongs to multiple businesses. Ask admin to use a unique staff email.' : 'Staff account not found on this device. Business owner must first load the profile here.');
+      const found = candidates[0];
+      STORAGE_KEY = found.key;
+      db = normalizeDB(found.data);
+      googleAccountSub = null; // staff does not receive owner Google Drive access
+      googleAccessToken = null;
+      connectedGoogleEmail = '';
+      activeUser = {...found.staff};
+      clearTimeout(autoBackupTimer);
+      localUnsynced = false;
+      checkLoginState();
+      alert('Staff login successful. Changes are saved locally; ask the owner to sync the business Drive backup.');
+    }
     function loginWithCredentials() {
       if (googleAccountSub) return alert('Log out of Google account before using local demo login.');
       const email = (document.getElementById('loginEmail').value || '').trim().toLowerCase();
@@ -650,6 +681,9 @@
     }
 
     function quickDemoLogin() {
+      if (activeUser) return alert('Please logout before switching accounts.');
+      STORAGE_KEY = 'gkerp_db';
+      db = normalizeDB(JSON.parse(localStorage.getItem(STORAGE_KEY) || JSON.stringify(DEFAULT_DB)));
       if (googleAccountSub) return alert('Log out before switching to demo mode.');
       const admin = db.users.find(u => u.role === 'Admin') || db.users[0];
       activeUser = { ...admin, menuPermissions: [...ALL_MENU_PERMISSIONS] };
