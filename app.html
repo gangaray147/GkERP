@@ -32,7 +32,6 @@
 <body class="bg-slate-100 text-slate-800 h-screen overflow-hidden flex flex-col md:flex-row">
 
   <!-- LOGIN OVERLAY -->
-<a href="/" class="no-print fixed top-2 left-2 z-[105] text-white bg-slate-700 rounded-lg px-3 py-2 text-xs">About GkERP-Pro</a>
   <div id="loginOverlay" class="no-print fixed inset-0 bg-slate-900/95 z-[100] flex items-center justify-center p-4">
     <div class="bg-white rounded-2xl shadow-2xl w-full max-w-sm p-6 space-y-3">
       <div class="text-center">
@@ -510,7 +509,7 @@
     }
     function showCustomerRegistration(info) {
       showModal('Register Your Business (Google Account)', `
-        <p class="bg-blue-50 p-3 rounded-lg">Google account: <b>${esc(info.email)}</b>. If you already registered on another device, do NOT create a new business here. Restore your existing Google Drive backup first using your original device or support migration.</p>
+        <p class="bg-blue-50 p-3 rounded-lg">Google account: <b>${esc(info.email)}</b>. No existing GkERP-Pro backup was found in this Google Drive. Register only if this is a new business. Existing data from older versions must be migrated separately.</p>
         <label class="block">Business Name *<input id="regCompany" maxlength="100" class="w-full border rounded p-2" required></label>
         <label class="block">Owner Name *<input id="regOwner" maxlength="100" value="${esc(info.name || '')}" class="w-full border rounded p-2" required></label>
         <label class="block">Phone<input id="regPhone" maxlength="20" class="w-full border rounded p-2"></label>
@@ -536,6 +535,71 @@
       pendingGoogleProfile = null;
       closeModal(); checkLoginState();
       alert('Business registered. Please use Push Now in Settings to create the first Drive backup.');
+    }
+    async function driveRequestJson(url) {
+      const response = await fetch(url, {headers:{Authorization:`Bearer ${googleAccessToken}`}});
+      if (!response.ok) throw new Error(`Google Drive HTTP ${response.status}: ${(await response.text()).slice(0,260)}`);
+      return response.json();
+    }
+    function validCustomerBackup(data, sub) {
+      if (!data || data._googleSub !== sub || !data.settings || !Array.isArray(data.users) ||
+          !data.users.some(u => u.googleSub === sub) ||
+          !Array.isArray(data.products) || !Array.isArray(data.sales) || !Array.isArray(data.purchases)) {
+        throw new Error('Drive backup account or format mismatch. Nothing was overwritten.');
+      }
+      return data;
+    }
+    async function loginOrRestoreCustomer(info) {
+      if (!info?.sub || !info?.email || info.email_verified !== true) throw new Error('Verified Google account required.');
+      const sub = String(info.sub), key = 'gkerp_customer_' + sub;
+      const name = `GkERP-Pro-${sub}-backup.json`;
+      // Query Drive BEFORE deciding whether this is a new customer. Never create a blank backup on lookup failure.
+      const q = encodeURIComponent(`name='${name}' and trashed=false`);
+      const listing = await driveRequestJson(`https://www.googleapis.com/drive/v3/files?q=${q}&fields=nextPageToken,files(id,name,modifiedTime)&page_size=100`);
+      const matches = (listing.files || []).filter(f => f.name === name);
+      if (matches.length > 1) throw new Error('Multiple matching backups found. Resolve duplicates before login to avoid data loss.');
+      const file = matches[0] || null;
+      const localText = localStorage.getItem(key);
+      let local = null, remote = null;
+      if (localText) local = validCustomerBackup(JSON.parse(localText),sub);
+      if (file) remote = validCustomerBackup(await driveRequestJson(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(file.id)}?alt=media`),sub);
+      googleAccountSub = sub;
+      STORAGE_KEY = key;
+      connectedGoogleEmail = info.email;
+      pcFileHandle = null;
+      clearTimeout(autoBackupTimer);
+      if (!local && !remote) {
+        db = blankCustomerDB();
+        activeUser = null;
+        pendingGoogleProfile = info;
+        showCustomerRegistration(info);
+        return false;
+      }
+      if (local && remote && JSON.stringify(local) !== JSON.stringify(remote)) {
+        const localTime = Number(local._lastUpdated || 0), remoteTime = Number(remote._lastUpdated || 0);
+        if (localTime > remoteTime) {
+          // Do not automatically push or overwrite a newer local copy.
+          db = normalizeDB(local);
+          localUnsynced = true;
+          alert('Local data appears newer than Drive backup. Please download JSON backup and review before Push Now.');
+        } else {
+          db = normalizeDB(remote);
+          localUnsynced = false;
+        }
+      } else {
+        db = normalizeDB(remote || local);
+        localUnsynced = false;
+      }
+      db._googleSub = sub;
+      db.settings.googleClientId = DEFAULT_GOOGLE_CLIENT_ID;
+      const owner = db.users.find(u => u.googleSub === sub);
+      if (!owner) throw new Error('Backup owner mismatch.');
+      activeUser = {...owner, role:'Admin', menuPermissions:[...ALL_MENU_PERMISSIONS]};
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(db));
+      checkLoginState();
+      const status = document.getElementById('backupSyncStatus');
+      if (status) status.textContent = remote ? 'Customer backup loaded from Drive' : 'Local customer data loaded; Drive backup not found';
+      return true;
     }
     function activateGoogleCustomer(info) {
       if (!info?.sub || !info?.email || !info.email_verified) throw new Error('Google did not return a verified account identity.');
@@ -756,7 +820,7 @@
             connectedGoogleEmail = u.email || '';
               if (!u.email || !u.sub || u.email_verified !== true) throw new Error('Google account identity was not verified.');
               if (isLogin) {
-                const registered = activateGoogleCustomer(u);
+                  const registered = await loginOrRestoreCustomer(u);
                 if (!registered) return;
               } else if (googleAccountSub && u.sub !== googleAccountSub) {
                 googleAccessToken = null;
@@ -765,7 +829,7 @@
                 throw new Error('First sign in with Google to select your customer profile.');
               }
               updateSyncIndicators('Connected to Google', 'emerald');
-              if (activeUser) await smartSyncWithDrive(false);
+              if (activeUser && !isLogin) await smartSyncWithDrive(false);
             } catch (err) {
               googleAccessToken = null;
               alert('Google account connection failed: ' + (err.message || err));
@@ -808,7 +872,7 @@
     async function findDriveBackupFile() {
       const names = googleAccountSub ? [getUserDriveFileName()] : [getUserDriveFileName(), `ProLedger-Backup-${slug(db.settings.company)}-${slug(getUserKey())}.json`, 'ProLedger-ERP-Backup.json'];
       for (const n of names) {
-        const s = await fetch(`https://www.googleapis.com/drive/v3/files?q=name='${n}' and trashed=false&fields=files(id,modifiedTime,name)`, { headers: { Authorization: `Bearer ${googleAccessToken}` } }).then(r => r.json());
+        const s = await driveRequestJson(`https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent("name='"+n+"' and trashed=false")}&fields=files(id,modifiedTime,name)`);
         if (s.files?.length) return s.files[0];
       }
       return null;
@@ -896,7 +960,7 @@
       alert('Restored!');
     }
 
-    window.addEventListener('focus', () => { if (googleAccessToken && activeUser) smartSyncWithDrive(false); });
+    window.addEventListener('focus', () => { if (googleAccessToken && activeUser && !localUnsynced) smartSyncWithDrive(false); });
 
     // Per-User PC File Backup
     function openHandleDB() { return new Promise((res, rej) => { const r = indexedDB.open('gkerp_pc_sync', 1); r.onupgradeneeded = () => r.result.createObjectStore('handles'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); }
