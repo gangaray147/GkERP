@@ -745,7 +745,7 @@
     // ===== OUTSTANDING PAYMENT NOTIFICATION =====
     function getPendingInvoices() {
       const today = new Date().toISOString().split('T')[0];
-      return db.sales.filter(s => ['Invoice', 'Debit Note'].includes(s.type) && s.status !== 'Paid').map(s => {
+      return db.sales.filter(s => ['Invoice', 'Debit Note'].includes(s.type) && !['Paid', 'Cancelled'].includes(s.status)).map(s => {
         const due = s.dueDate || s.date, overdueDays = Math.floor((new Date(today) - new Date(due)) / 86400000);
         return { ...s, dueDate: due, overdueDays };
       }).sort((a, b) => b.overdueDays - a.overdueDays);
@@ -1068,7 +1068,7 @@
       let rec = [...db.sales.map(s => ({ ...s, mode: 'sale' })), ...db.purchases.map(p => ({ ...p, mode: 'purchase' }))].sort((a, b) => b.date.localeCompare(a.date));
       if (currentGlobalQuery) rec = rec.filter(r => (r.docNo + r.party + (r.paymentType || '') + (r.po || '') + (r.eInvoice?.irn || '') + (r.eWayBill?.ewbNo || '')).toLowerCase().includes(currentGlobalQuery));
       else rec = rec.slice(0, 8);
-      document.getElementById('dashRecentTable').innerHTML = rec.map(r => `<tr class="hover:bg-slate-50 cursor-pointer" onclick="openDocDetail('${r.mode}',${r.id})"><td class="px-4 py-2 font-semibold text-blue-600 underline">${esc(r.docNo)}</td><td class="px-4 py-2">${r.type}</td><td class="px-4 py-2">${esc(r.party)}</td><td class="px-4 py-2 text-slate-500">${r.date}</td><td class="px-4 py-2 text-right font-semibold">${fmt(r.total)}</td><td class="px-4 py-2"><span class="px-2 py-0.5 rounded-full text-[10px] ${r.status==='Paid'?'bg-emerald-100 text-emerald-700':'bg-rose-100 text-rose-700'}">${r.status}</span> <span class="text-[10px] text-slate-500">${esc(r.paymentType || 'Cash')}</span></td></tr>`).join('') || '<tr><td colspan="6" class="p-4 text-center text-slate-400">No records</td></tr>';
+      document.getElementById('dashRecentTable').innerHTML = rec.map(r => `<tr class="hover:bg-slate-50 cursor-pointer" onclick="openDocDetail('${r.mode}',${r.id})"><td class="px-4 py-2 font-semibold text-blue-600 underline">${esc(r.docNo)}</td><td class="px-4 py-2">${r.type}</td><td class="px-4 py-2">${esc(r.party)}</td><td class="px-4 py-2 text-slate-500">${r.date}</td><td class="px-4 py-2 text-right font-semibold">${fmt(r.total)}</td><td class="px-4 py-2"><span class="px-2 py-0.5 rounded-full text-[10px] ${r.status==='Paid'?'bg-emerald-100 text-emerald-700':r.status==='Cancelled'?'bg-slate-200 text-slate-700 line-through':'bg-rose-100 text-rose-700'}">${r.status}</span> <span class="text-[10px] text-slate-500">${esc(r.paymentType || 'Cash')}</span></td></tr>`).join('') || '<tr><td colspan="6" class="p-4 text-center text-slate-400">No records</td></tr>';
 
       const needEwb = db.sales.filter(s => s.type === 'Invoice' && s.total >= 50000 && !s.eWayBill);
       const alerts = [
@@ -1146,7 +1146,7 @@
           <td class="px-3 py-2 text-right">${fmt(s.taxable)}<div class="text-[10px] text-slate-400">+${fmt(s.gstAmt)} GST</div></td>
           <td class="px-3 py-2 text-right font-bold">${fmt(s.total)}</td>
           <td class="px-3 py-2" onclick="event.stopPropagation()">
-            <span class="px-2 py-0.5 rounded-full text-[10px] ${s.status==='Paid'?'bg-emerald-100 text-emerald-700':'bg-rose-100 text-rose-700'}">${s.status}</span>
+            <span class="px-2 py-0.5 rounded-full text-[10px] ${s.status==='Paid'?'bg-emerald-100 text-emerald-700':s.status==='Cancelled'?'bg-slate-200 text-slate-700 line-through':'bg-rose-100 text-rose-700'}">${s.status}</span>
             <div class="text-[10px] text-slate-600 font-medium mt-0.5">${esc(s.paymentType || 'Cash')}</div>
             ${s.status !== 'Paid' ? `<button onclick="sendInvoiceReminder(${s.id},'wa')" class="mt-0.5 px-1.5 py-0.5 rounded bg-rose-600 text-white text-[10px]">Remind</button>` : ''}
           </td>
@@ -1168,7 +1168,7 @@
           <td class="px-3 py-2"><div>${p.date}</div><div class="text-[10px] text-slate-400">Bill: ${esc(p.po || '-')}</div></td>
           <td class="px-3 py-2" onclick="event.stopPropagation()"><button onclick="openEwbModal('purchase',${p.id})" class="px-2 py-0.5 rounded text-[10px] font-semibold ${p.eWayBill ? 'bg-indigo-100 text-indigo-700' : 'bg-slate-100 text-slate-600'}">${p.eWayBill ? 'EWB ✓' : '+ EWB'}</button></td>
           <td class="px-3 py-2 text-right font-bold">${fmt(p.total)}</td>
-          <td class="px-3 py-2"><span class="px-2 py-0.5 rounded-full text-[10px] ${p.status==='Paid'?'bg-emerald-100 text-emerald-700':'bg-amber-100 text-amber-700'}">${p.status}</span><div class="text-[10px] text-slate-600 font-medium mt-0.5">${esc(p.paymentType || 'Cash')}</div></td>
+          <td class="px-3 py-2"><span class="px-2 py-0.5 rounded-full text-[10px] ${p.status==='Paid'?'bg-emerald-100 text-emerald-700':p.status==='Cancelled'?'bg-slate-200 text-slate-700 line-through':'bg-amber-100 text-amber-700'}">${p.status}</span><div class="text-[10px] text-slate-600 font-medium mt-0.5">${esc(p.paymentType || 'Cash')}</div></td>
           <td class="px-3 py-2 text-right space-x-2 text-sm" onclick="event.stopPropagation()">
             <button onclick="openDocDetail('purchase',${p.id})" class="text-blue-600"><i class="fa-solid fa-eye"></i></button>
             <button onclick="openDocBuilder('purchase','${p.type}',${p.id})" class="text-amber-600"><i class="fa-solid fa-pen-to-square"></i></button>
@@ -1261,7 +1261,7 @@
     function renderQrInto(elId, doc) { const el = document.getElementById(elId); if (!el || !doc.eInvoice || typeof QRCode === 'undefined') return; el.innerHTML = ''; new QRCode(el, { text: JSON.stringify({ Seller: db.settings.gstin, Buyer: doc.gstin || 'URP', Doc: doc.docNo, Val: doc.total, Irn: doc.eInvoice.irn }), width: 72, height: 72 }); }
     function openDocDetail(mode, id) {
       const doc = (mode === 'sale' ? db.sales : db.purchases).find(x => x.id === id); if (!doc) return;
-      showModal(`${doc.type} — ${doc.docNo}`, `<div class="flex flex-wrap gap-2 pb-2 border-b"><button onclick="openDocBuilder('${mode}','${doc.type}',${doc.id})" class="bg-amber-500 text-white px-3 py-1.5 rounded-lg font-medium"><i class="fa-solid fa-pen"></i> Edit</button><button onclick="printDocById('${mode}',${doc.id})" class="bg-slate-800 text-white px-3 py-1.5 rounded-lg font-medium"><i class="fa-solid fa-print"></i> Print / Save PDF</button>${mode==='sale'?`<button onclick="downloadInvoicePDF('sale',${doc.id})" class="bg-blue-700 text-white px-3 py-1.5 rounded-lg font-medium">Download PDF</button><button onclick="shareInvoicePDF('sale',${doc.id},'wa')" class="bg-emerald-600 text-white px-3 py-1.5 rounded-lg font-medium">WhatsApp PDF</button><button onclick="shareInvoicePDF('sale',${doc.id},'email')" class="bg-violet-600 text-white px-3 py-1.5 rounded-lg font-medium">Email PDF</button>`:''}${mode==='sale'?`<button onclick="openEInvoiceModal(${doc.id})" class="bg-emerald-600 text-white px-3 py-1.5 rounded-lg font-medium"><i class="fa-solid fa-qrcode"></i> E-Inv</button>`:''}<button onclick="openEwbModal('${mode}',${doc.id})" class="bg-indigo-600 text-white px-3 py-1.5 rounded-lg font-medium"><i class="fa-solid fa-truck"></i> EWB</button>${mode==='sale'&&doc.status!=='Paid'?`<button onclick="sendInvoiceReminder(${doc.id},'wa')" class="bg-rose-600 text-white px-3 py-1.5 rounded-lg font-medium"><i class="fa-solid fa-bell"></i> Remind</button>`:''}<button onclick="deleteDocById('${mode}',${doc.id})" class="bg-rose-700 text-white px-3 py-1.5 rounded-lg font-medium ml-auto"><i class="fa-solid fa-trash"></i></button></div>${buildDocInvoiceHTML(mode, doc, 'modalQrBox')}`);
+      showModal(`${doc.type} — ${doc.docNo}`, `<div class="flex flex-wrap gap-2 pb-2 border-b"><button onclick="openDocBuilder('${mode}','${doc.type}',${doc.id})" class="bg-amber-500 text-white px-3 py-1.5 rounded-lg font-medium"><i class="fa-solid fa-pen"></i> Edit</button><button onclick="printDocById('${mode}',${doc.id})" class="bg-slate-800 text-white px-3 py-1.5 rounded-lg font-medium"><i class="fa-solid fa-print"></i> Print / Save PDF</button>${mode==='sale'?`<button onclick="downloadInvoicePDF('sale',${doc.id})" class="bg-blue-700 text-white px-3 py-1.5 rounded-lg font-medium">Download PDF</button><button onclick="shareInvoicePDF('sale',${doc.id},'wa')" class="bg-emerald-600 text-white px-3 py-1.5 rounded-lg font-medium">WhatsApp PDF</button><button onclick="shareInvoicePDF('sale',${doc.id},'email')" class="bg-violet-600 text-white px-3 py-1.5 rounded-lg font-medium">Email PDF</button>`:''}${mode==='sale'?`<button onclick="openEInvoiceModal(${doc.id})" class="bg-emerald-600 text-white px-3 py-1.5 rounded-lg font-medium"><i class="fa-solid fa-qrcode"></i> E-Inv</button>`:''}<button onclick="openEwbModal('${mode}',${doc.id})" class="bg-indigo-600 text-white px-3 py-1.5 rounded-lg font-medium"><i class="fa-solid fa-truck"></i> EWB</button>${mode==='sale'&&doc.status!=='Paid'?`<button onclick="sendInvoiceReminder(${doc.id},'wa')" class="bg-rose-600 text-white px-3 py-1.5 rounded-lg font-medium"><i class="fa-solid fa-bell"></i> Remind</button>`:''}<button onclick="cancelDocToReturn('${mode}',${doc.id})" class="bg-rose-700 text-white px-3 py-1.5 rounded-lg font-medium ml-auto"><i class="fa-solid fa-ban mr-1"></i> Cancel -> Return</button></div>${buildDocInvoiceHTML(mode, doc, 'modalQrBox')}`);
       setTimeout(() => renderQrInto('modalQrBox', doc), 50);
     }
     async function makeInvoicePDFFile(mode,id) {
@@ -1307,12 +1307,73 @@
       } catch(e) {if(e.name!=='AbortError')alert('PDF share failed: '+e.message+'\nTry Download PDF or Print / Save PDF.');}
     }
     function printDocById(mode, id) { const doc = (mode === 'sale' ? db.sales : db.purchases).find(x => x.id === id); if (!doc) return; document.getElementById('printArea').innerHTML = buildDocInvoiceHTML(mode, doc, 'printQrBox'); renderQrInto('printQrBox', doc); setTimeout(() => window.print(), 100); }
+        function hasSoldPurchaseItems(doc) {
+      const soldSerials = new Set();
+      const soldItemIds = new Set();
+      const soldItemNames = new Set();
+      (db.sales || []).forEach(s => {
+        if (!['Invoice', 'Delivery'].includes(s.type)) return;
+        (s.items || []).forEach(it => {
+          if (it.id != null) soldItemIds.add(String(it.id));
+          if (it.name) soldItemNames.add(String(it.name).trim().toLowerCase());
+          String(it.serial || '').split(/[\n,;]+/).map(x => x.trim().toLowerCase()).filter(Boolean).forEach(sn => soldSerials.add(sn));
+        });
+      });
+      return (doc.items || []).some(it => {
+        const serials = String(it.serial || '').split(/[\n,;]+/).map(x => x.trim().toLowerCase()).filter(Boolean);
+        if (serials.some(sn => soldSerials.has(sn))) return true;
+        if (it.id != null && soldItemIds.has(String(it.id))) return true;
+        if (it.name && soldItemNames.has(String(it.name).trim().toLowerCase())) return true;
+        return false;
+      });
+    }
+    function cancelDocToReturn(mode, id) {
+      const col = mode === 'sale' ? 'sales' : 'purchases';
+      const list = db[col];
+      const doc = list.find(x => x.id === id);
+      if (!doc) return;
+      if (doc.status === 'Cancelled' || doc.reversalDocNo) {
+        return alert(`Ye document already cancelled hai${doc.reversalDocNo ? ' (Reversal: ' + doc.reversalDocNo + ')' : ''}.`);
+      }
+      const isSale = mode === 'sale';
+      const returnType = isSale ? 'Sales Return' : 'Purchase Return';
+      const reason = prompt(`Cancel ${doc.docNo} aur auto-${returnType} create karne ka reason likhein:`, 'Cancelled / Returned by user');
+      if (reason === null) return;
+
+      const retPrefix = isSale ? 'SR-' : 'PR-2026-';
+      const retDocNo = nextDocNo(list, retPrefix);
+      const retDoc = {
+        ...JSON.parse(JSON.stringify(doc)),
+        id: Date.now() + Math.floor(Math.random() * 1000),
+        updatedAt: Date.now(),
+        docNo: retDocNo,
+        type: returnType,
+        date: new Date().toISOString().split('T')[0],
+        dueDate: new Date().toISOString().split('T')[0],
+        refDocNo: doc.docNo,
+        cancelReason: reason.trim() || 'Cancelled',
+        status: 'Paid',
+        eInvoice: null,
+        eWayBill: null
+      };
+
+      doc.status = 'Cancelled';
+      doc.cancelReason = reason.trim() || 'Cancelled';
+      doc.reversalDocNo = retDocNo;
+      doc.updatedAt = Date.now();
+
+      list.unshift(retDoc);
+      applyStockDelta(mode, returnType, retDoc.items, false);
+      syncAccountingForDoc(mode, retDoc);
+      markDeleted(col, id);
+
+      closeModal();
+      saveDB(`Cancelled ${doc.docNo} -> created ${returnType} ${retDocNo} (${reason.trim() || 'Cancelled'})`, 'UPDATE', isSale ? 'Sales' : 'Purchase', doc.docNo);
+      openDocDetail(mode, retDoc.id);
+      alert(`${doc.docNo} Cancelled mark ho gaya aur ${returnType} (${retDocNo}) automatically ban gaya!`);
+    }
     function deleteDocById(mode, id) {
-      if (!confirm('Delete document?')) return;
-      const col = mode === 'sale' ? 'sales' : 'purchases', list = db[col], doc = list.find(x => x.id === id);
-      if (doc) { applyStockDelta(mode, doc.type, doc.items, true); db.accounting = db.accounting.filter(a => a.autoRef !== `${mode}-${doc.id}`); }
-      db[col] = list.filter(x => x.id !== id); markDeleted(col, id);
-      closeModal(); saveDB(`Deleted ${doc?.type} ${doc?.docNo}`, 'DELETE', mode === 'sale' ? 'Sales' : 'Purchase', doc?.docNo);
+      cancelDocToReturn(mode, id);
     }
 
     function filterBuilderProducts(mode, q) {
@@ -1332,7 +1393,13 @@
     function openDocBuilder(mode, defaultType, editId = null) {
       editingDocId = editId;
       const isSale = mode === 'sale', existing = editId ? (isSale ? db.sales : db.purchases).find(x => x.id === editId) : null;
+      if (existing && existing.status === 'Cancelled') return alert('Cancelled document edit nahi ho sakta. Reversal document (' + (existing.reversalDocNo || 'Return') + ') check karein.');
       draftItems = existing ? JSON.parse(JSON.stringify(existing.items || [])) : [];
+      if (isSale && existing && (existing.items || []).some(it => it.id == null || !db.products.some(p => String(p.id) === String(it.id)))) {
+        if (activeUser?.role !== 'Admin') {
+          return alert('Audit Lock: Is sale document mein manual/unregistered items hain. Sirf Admin hi ise review/edit kar sakta hai.');
+        }
+      }
       const types = isSale ? ['Invoice', 'Quotation', 'Sales Order', 'Delivery', 'Credit Note', 'Debit Note', 'Sales Return'] : ['Purchase Bill', 'Purchase Order', 'Purchase Return'];
       const partyOpts = db.parties.map(p => `<option value="${esc(p.name)}" ${existing?.party===p.name?'selected':''}>${esc(p.name)} (${p.type})</option>`).join('');
       const currentPay = existing?.paymentType || (existing?.status === 'Pending' ? 'Credit' : 'Cash');
@@ -1352,7 +1419,23 @@
         </div>
         <div class="border-t pt-2 space-y-2">
           <div class="flex flex-wrap gap-2"><input id="builderProdSearch" placeholder="Search stock item..." oninput="filterBuilderProducts('${mode}',this.value)" class="flex-1 min-w-[140px] border rounded-lg px-2.5 py-1.5 bg-blue-50/40" /><select id="addProdSelect" class="flex-1 min-w-[180px] border rounded-lg px-2 py-1.5"></select><button type="button" onclick="addDraftItem('${mode}')" class="bg-slate-800 text-white px-3 py-1.5 rounded-lg">+ Stock Item</button></div>
-          <div class="grid grid-cols-2 sm:grid-cols-7 gap-1.5 bg-blue-50 p-2 rounded-lg"><input id="manName" placeholder="Manual item *" class="col-span-2 border bg-white rounded px-2 py-1" /><div class="flex gap-1"><input id="manSerial" placeholder="S/N" class="w-full min-w-0 border bg-white rounded px-2 py-1" /><button type="button" onclick="openCameraScanner('manual-serial')" title="Scan serial" class="bg-indigo-600 text-white rounded px-2">Scan</button></div><input id="manHsn" placeholder="HSN" class="border bg-white rounded px-2 py-1" /><input id="manPrice" type="number" placeholder="Rate *" class="border bg-white rounded px-2 py-1" /><input id="manQty" type="number" value="1" class="border bg-white rounded px-2 py-1" /><div class="flex gap-1"><input id="manGst" type="number" value="18" class="w-full border bg-white rounded px-2 py-1" /><button type="button" onclick="addManualDraftItem()" class="bg-blue-600 text-white px-2 rounded">Add</button></div></div>
+          ${!isSale ? `
+            <div class="grid grid-cols-2 sm:grid-cols-6 gap-1.5 bg-amber-50/70 border border-amber-200 rounded-lg p-2">
+              <input id="manName" placeholder="Manual purchase item *" class="col-span-2 border rounded px-2 py-1 bg-white" />
+              <input id="manSerial" placeholder="Serial No" class="border rounded px-2 py-1 bg-white font-mono" />
+              <input id="manHsn" value="8471" placeholder="HSN" class="border rounded px-2 py-1 bg-white" />
+              <input id="manQty" type="number" min="1" value="1" placeholder="Qty" class="border rounded px-2 py-1 bg-white" />
+              <input id="manPrice" type="number" min="0" value="0" placeholder="Rate" class="border rounded px-2 py-1 bg-white" />
+              <input id="manGst" type="number" min="0" value="18" placeholder="GST%" class="border rounded px-2 py-1 bg-white" />
+              <button type="button" onclick="openCameraScanner('manual-serial')" class="bg-indigo-600 text-white px-2 py-1 rounded text-[11px]"><i class="fa-solid fa-barcode"></i> Scan</button>
+              <button type="button" onclick="addManualDraftItem()" class="col-span-2 sm:col-span-2 bg-amber-600 text-white px-2.5 py-1 rounded text-[11px] font-semibold">+ Add Manual Purchase Item</button>
+            </div>
+          ` : `
+            <div class="bg-amber-50 border border-amber-300 text-amber-900 rounded-lg px-3 py-2 text-[11px] flex items-center justify-between gap-2">
+              <span><i class="fa-solid fa-lock mr-1.5"></i><b>Sale Audit Policy:</b> Sale bills mein sirf registered stock items hi allowed hain.</span>
+              <span class="font-mono text-[10px] bg-amber-100 px-2 py-0.5 rounded">SALE-LOCKED</span>
+            </div>
+          `}
           <div id="draftItemsList" class="bg-slate-50 rounded-lg p-2 space-y-1"></div>
         </div>
         <div class="flex justify-between font-bold text-sm pt-2 border-t"><span>Total:</span><span id="draftTotal">₹0</span></div>
@@ -1369,22 +1452,47 @@
       draftItems.push({ id: prod.id, name: prod.name, serial: matchedSerial, hsn: prod.hsn || '8471', qty: 1, price: mode === 'sale' ? prod.sellPrice : prod.buyPrice, gst: prod.gst });
       renderDraftItems();
     }
-    function addManualDraftItem() { const name = document.getElementById('manName').value.trim(); if (!name) return alert('Item name required'); draftItems.push({ id: null, name, serial: document.getElementById('manSerial').value.trim(), hsn: document.getElementById('manHsn').value.trim() || '8471', qty: Math.max(1, Number(document.getElementById('manQty').value) || 1), price: Number(document.getElementById('manPrice').value) || 0, gst: Number(document.getElementById('manGst').value) || 0 }); document.getElementById('manName').value = ''; document.getElementById('manPrice').value = ''; renderDraftItems(); }
+    function addManualDraftItem() {
+      const modeEl = document.getElementById('docType');
+      const curType = modeEl ? modeEl.value : '';
+      const isPurchaseMode = ['Purchase Bill', 'Purchase Order', 'Purchase Return'].includes(curType);
+      const attempted = (document.getElementById('manName')?.value || '').trim();
+      if (!isPurchaseMode) {
+        addAudit('UPDATE', 'Audit', '-', `Blocked manual item entry on sale doc${attempted ? ': ' + attempted : ''}`);
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(db));
+        return alert('Audit Policy: Sale document mein manual item entry locked hai.');
+      }
+      if (!attempted) return alert('Manual purchase item name required.');
+      const serial = (document.getElementById('manSerial')?.value || '').trim();
+      const hsn = (document.getElementById('manHsn')?.value || '8471').trim();
+      const qty = Math.max(1, Number(document.getElementById('manQty')?.value) || 1);
+      const price = Math.max(0, Number(document.getElementById('manPrice')?.value) || 0);
+      const gst = Math.max(0, Number(document.getElementById('manGst')?.value) || 0);
+      draftItems.push({ id: null, manual: true, name: attempted, serial, hsn, qty, price, gst });
+      document.getElementById('manName').value = '';
+      if (document.getElementById('manSerial')) document.getElementById('manSerial').value = '';
+      renderDraftItems();
+    }
     function renderDraftItems() {
       let tot = 0;
-      document.getElementById('draftItemsList').innerHTML = draftItems.map((it, i) => {
-        const line = (Number(it.qty) || 1) * (Number(it.price) || 0) * (1 + (Number(it.gst) || 0) / 100);
-        tot += line;
-        return `<div class="flex flex-wrap items-center justify-between gap-2 bg-white p-1.5 rounded border">
-          <div class="flex flex-wrap items-center gap-2">
-            <span><b>${esc(it.name)}</b> (${it.gst}%)</span>
-            <input type="text" value="${esc(it.serial || '')}" placeholder="S/N" onchange="draftItems[${i}].serial=this.value.trim()" class="w-32 border rounded px-1.5 py-0.5 font-mono text-[11px]" />
+      const box = document.getElementById('draftItemsList');
+      if (!box) return;
+      box.innerHTML = draftItems.map((it, idx) => {
+        const lineAmt = (Number(it.qty) || 1) * (Number(it.price) || 0);
+        const gstAmt = lineAmt * ((Number(it.gst) || 0) / 100);
+        tot += lineAmt + gstAmt;
+        return `<div class="flex flex-wrap items-center justify-between gap-2 bg-white border rounded-lg px-2.5 py-1.5 text-xs">
+          <div class="min-w-0 flex-1">
+            <div class="font-semibold truncate">${esc(it.name)} <span class="text-[10px] text-slate-400">(${esc(it.hsn || '8471')}, GST ${it.gst || 0}%)</span></div>
+            <div class="flex flex-wrap items-center gap-2 mt-1 text-[11px]">
+              <label>S/N: <input value="${esc(it.serial || '')}" onchange="draftItems[${idx}].serial=this.value" class="border rounded px-1.5 py-0.5 w-28 font-mono" /></label>
+              <label>Qty: <input type="number" min="1" value="${it.qty}" onchange="draftItems[${idx}].qty=Math.max(1,Number(this.value)||1);renderDraftItems()" class="border rounded px-1.5 py-0.5 w-16" /></label>
+              <label>Rate: <input type="number" min="0" value="${it.price}" onchange="draftItems[${idx}].price=Math.max(0,Number(this.value)||0);renderDraftItems()" class="border rounded px-1.5 py-0.5 w-20" /></label>
+            </div>
           </div>
-          <div class="flex gap-1 items-center">
-            <input type="number" value="${it.price}" onchange="draftItems[${i}].price=Number(this.value)||0;renderDraftItems()" class="w-20 border rounded px-1 text-right" />
-            <input type="number" value="${it.qty}" onchange="draftItems[${i}].qty=Math.max(1,Number(this.value)||1);renderDraftItems()" class="w-12 border rounded px-1 text-center" />
-            <span class="w-20 text-right font-semibold">${fmt(line)}</span>
-            <button type="button" onclick="draftItems.splice(${i},1);renderDraftItems()" class="text-rose-500">✕</button>
+          <div class="text-right">
+            <div class="font-bold">${fmt(lineAmt + gstAmt)}</div>
+            <button type="button" onclick="draftItems.splice(${idx},1);renderDraftItems()" class="text-rose-600 text-[11px] hover:underline">Remove</button>
           </div>
         </div>`;
       }).join('') || '<p class="text-center text-slate-400 py-2">No items</p>';
@@ -1393,6 +1501,16 @@
     function nextDocNo(list, prefix) { let max = 0; list.forEach(d => { const m = String(d.docNo || '').match(/(\d+)$/); if (m) max = Math.max(max, Number(m[1])); }); return prefix + String(max + 1).padStart(5, '0'); }
     function saveDoc(mode) {
       if (!draftItems.length) return alert('Add at least 1 item.');
+      const invalidManualItems = mode === 'sale' ? draftItems.filter(it => {
+        if (it.id == null) return true;
+        return !db.products.some(p => String(p.id) === String(it.id));
+      }) : [];
+      if (invalidManualItems.length) {
+        const names = invalidManualItems.map(x => x.name || 'Unknown').join(', ');
+        addAudit('UPDATE', 'Audit', '-', `Blocked sale save with non-catalog/manual items: ${names}`);
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(db));
+        return alert('Audit Lock: Sale document mein manual/unregistered items allowed nahi hain (' + names + ').');
+      }
       const type = document.getElementById('docType').value, date = document.getElementById('docDate').value, dueDate = document.getElementById('docDueDate').value || date, status = document.getElementById('docStatus').value;
       const paymentType = document.getElementById('docPaymentType')?.value || 'Cash';
       const party = document.getElementById('docParty').value, mobile = document.getElementById('docMobile').value, po = document.getElementById('docPO').value || '-';
