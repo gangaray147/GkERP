@@ -13,6 +13,7 @@
   <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
   <script src="https://accounts.google.com/gsi/client" async defer></script>
   <style>
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -253,6 +254,7 @@
             <div class="flex gap-2">
               <button onclick="printCurrentReport()" class="bg-slate-800 text-white px-3 py-1.5 rounded-lg text-xs font-medium"><i class="fa-solid fa-print mr-1"></i> Print A4</button>
               <button onclick="exportReportCSV()" class="bg-emerald-600 text-white px-3 py-1.5 rounded-lg text-xs font-medium"><i class="fa-solid fa-file-csv mr-1"></i> Export CSV</button>
+              <button onclick="exportReportExcel()" class="bg-teal-700 text-white px-3 py-1.5 rounded-lg text-xs font-medium"><i class="fa-solid fa-file-excel mr-1"></i> Export Excel</button>
             </div>
           </div>
           <div class="flex flex-wrap gap-1.5 text-xs">
@@ -269,6 +271,7 @@
             <button onclick="renderReport('purchase')" data-rep="purchase" class="rep-btn px-2.5 py-1.5 rounded-lg bg-slate-100">Purchase Register</button>
             <button onclick="renderReport('stock')" data-rep="stock" class="rep-btn px-2.5 py-1.5 rounded-lg bg-slate-100">Stock Valuation</button>
             <button onclick="renderReport('cashbook')" data-rep="cashbook" class="rep-btn px-2.5 py-1.5 rounded-lg bg-slate-100">Cash/Bank Audit</button>
+            <button onclick="renderReport('inventorydaybook')" data-rep="inventorydaybook" class="rep-btn px-2.5 py-1.5 rounded-lg bg-slate-100">Inventory Day Book</button>
           </div>
         </div>
         <div id="ledgerFilterBar" class="hidden bg-white p-3 rounded-xl border shadow-sm flex flex-wrap items-center gap-2 text-xs">
@@ -389,6 +392,7 @@
             <div class="flex flex-wrap gap-2 pt-1">
               <button onclick="saveSettings()" class="bg-blue-600 text-white px-4 py-2 rounded-lg text-xs font-medium">Save Settings</button>
               <button onclick="exportBackup()" class="bg-emerald-600 text-white px-4 py-2 rounded-lg text-xs font-medium">Download JSON</button>
+              <button onclick="exportExcelBackup()" class="bg-teal-700 text-white px-4 py-2 rounded-lg text-xs font-medium"><i class="fa-solid fa-file-excel mr-1"></i> Download Excel Backup</button>
               <label class="bg-amber-500 text-white px-4 py-2 rounded-lg text-xs font-medium cursor-pointer">Restore JSON<input type="file" accept=".json" class="hidden" onchange="importBackup(event)" /></label>
             </div>
           </div>
@@ -2515,6 +2519,35 @@
           const outstanding = Math.round((billed - payments - legacySettled)*100)/100;
           return { Party:p.name, Type:p.type, GSTIN:p.gstin || '-', Net_Billed:billed.toFixed(2), Payments:(payments+legacySettled).toFixed(2), Outstanding:outstanding.toFixed(2), Unadjusted_Advance:advanceAvailable(p.name).toFixed(2) };
         });
+      } else if (type === 'inventorydaybook') {
+        const allEntries = [
+          ...purch.filter(p => p.status !== 'Cancelled' && ['Purchase Bill', 'Purchase Return'].includes(p.type)).map(p => ({ ...p, vchType: p.type === 'Purchase Return' ? 'PRet' : 'Purc' })),
+          ...sales.filter(s => s.status !== 'Cancelled' && ['Invoice', 'Sales Return', 'Delivery'].includes(s.type)).map(s => ({ ...s, vchType: s.type === 'Sales Return' ? 'SRet' : (s.type === 'Delivery' ? 'Del' : 'Sale') }))
+        ].sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')));
+        activeReportRows = [];
+        let totalQty = 0;
+        allEntries.forEach(entry => {
+          const items = entry.items || [];
+          items.forEach((it, idx) => {
+            const q = Number(it.qty || 0);
+            totalQty += q;
+            activeReportRows.push({
+              Date: idx === 0 ? entry.date : '',
+              Type: idx === 0 ? entry.vchType : '',
+              VchBillNo: idx === 0 ? (entry.docNo || entry.po || '') : '',
+              Particulars: idx === 0 ? (entry.party || '') : '',
+              ItemDetails: it.name || '',
+              Qty: q.toFixed(2),
+              Unit: it.unit || 'Pcs.'
+            });
+          });
+        });
+        summary = [
+          ['Vouchers', allEntries.length],
+          ['Line Items', activeReportRows.length],
+          ['Total Qty', totalQty.toFixed(2)],
+          ['Period', (from || 'All') + ' to ' + (to || 'Today')]
+        ];
       } else if (type === 'stock') {
         activeReportRows = db.products.map(p => ({ SKU: p.sku, Product: p.name, HSN: p.hsn, Stock: p.stock, BuyRate: p.buyPrice, Value: (p.stock * p.buyPrice).toFixed(2) }));
       } else if (type === 'cashbook') {
@@ -2530,6 +2563,67 @@
     }
     function printCurrentReport() { document.getElementById('printArea').innerHTML = `<div class="p-6 text-xs"><h1 class="text-lg font-bold mb-2">${esc(db.settings.company)} — ${currentReportType.toUpperCase()} REPORT</h1>${document.getElementById('reportContainer').innerHTML}</div>`; window.print(); }
     function exportReportCSV() { if (!activeReportRows.length) return; const cols = Object.keys(activeReportRows[0]), csv = [cols.join(','), ...activeReportRows.map(r => cols.map(c => `"${String(r[c]).replace(/"/g,'""')}"`).join(','))].join('\n'); const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); a.download = `gkerp-report-${currentReportType}.csv`; a.click(); }
+
+    function exportReportExcel() {
+      if (typeof XLSX === 'undefined') return alert('Excel library load nahi hui hai. Internet check karke page refresh karein.');
+      if (!activeReportRows.length) return alert('Export ke liye koi data nahi hai.');
+      const wb = XLSX.utils.book_new();
+      const from = document.getElementById('repFrom').value || 'Start';
+      const to = document.getElementById('repTo').value || 'Today';
+      if (currentReportType === 'inventorydaybook') {
+        const rows = [
+          [(db.settings.company || 'AGK Technocare') + ' - Inventory Day Book'],
+          [`From ${from} to ${to}`],
+          [],
+          ['Date', 'Type', 'Vch/Bill No', 'Particulars', 'Item Details', 'Qty.', 'Unit'],
+          ...activeReportRows.map(r => [r.Date, r.Type, r.VchBillNo, r.Particulars, r.ItemDetails, Number(r.Qty || 0), r.Unit])
+        ];
+        const ws = XLSX.utils.aoa_to_sheet(rows);
+        ws['!cols'] = [{ wch: 12 }, { wch: 8 }, { wch: 18 }, { wch: 28 }, { wch: 35 }, { wch: 10 }, { wch: 8 }];
+        XLSX.utils.book_append_sheet(wb, ws, 'Inventory Day Book');
+      } else {
+        const ws = XLSX.utils.json_to_sheet(activeReportRows);
+        XLSX.utils.book_append_sheet(wb, ws, String(currentReportType || 'Report').slice(0, 31));
+      }
+      const today = new Date().toISOString().slice(0, 10);
+      XLSX.writeFile(wb, `gkerp-${currentReportType}-${today}.xlsx`);
+    }
+
+    function exportExcelBackup() {
+      if (typeof XLSX === 'undefined') return alert('Excel library load nahi hui hai. Internet check karke page refresh karein.');
+      const wb = XLSX.utils.book_new();
+      const flattenRows = (arr) => (arr || []).map(row => {
+        const clean = {};
+        for (const k in row) {
+          clean[k] = (typeof row[k] === 'object' && row[k] !== null) ? JSON.stringify(row[k]) : row[k];
+        }
+        return clean;
+      });
+      const tables = [
+        ['Products', db.products],
+        ['Parties', db.parties],
+        ['Sales', db.sales],
+        ['Purchases', db.purchases],
+        ['Accounting', db.accounting],
+        ['AMC_Contracts', db.amcs],
+        ['Leads', db.leads],
+        ['Job_Cards', db.tickets],
+        ['Users', db.users],
+        ['Audit_Logs', db.auditLogs],
+        ['Settings', [db.settings]]
+      ];
+      tables.forEach(([name, arr]) => {
+        if (Array.isArray(arr) && arr.length > 0) {
+          const ws = XLSX.utils.json_to_sheet(flattenRows(arr));
+          XLSX.utils.book_append_sheet(wb, ws, name);
+        }
+      });
+      if (!wb.SheetNames.length) return alert('Backup ke liye koi data nahi mila.');
+      const today = new Date().toISOString().slice(0, 10);
+      XLSX.writeFile(wb, `GkERP-Backup-${slug(db.settings.company)}-${today}.xlsx`);
+      addAudit('BACKUP', 'Settings', '-', `Downloaded Excel Backup (${getUserKey()})`);
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(db));
+    }
 
     let jcDraftParts = [];
     function calcJobCardTotals(parts, laborCharge, laborGst) {
