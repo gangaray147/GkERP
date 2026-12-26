@@ -466,6 +466,12 @@
       <div id="modalBody" class="p-4 overflow-y-auto text-xs space-y-3"></div>
     </div>
   </div>
+  <div id="subModalOverlay" class="no-print fixed inset-0 bg-black/50 z-[120] hidden items-center justify-center p-2 sm:p-4">
+    <div class="bg-white rounded-2xl shadow-2xl w-full max-w-xl max-h-[90vh] overflow-hidden flex flex-col">
+      <div class="px-4 py-3 border-b flex justify-between items-center bg-slate-50"><h3 id="subModalTitle" class="font-bold text-sm">Modal</h3><button type="button" onclick="closeSubModal()" class="text-slate-400 hover:text-slate-700"><i class="fa-solid fa-xmark text-lg"></i></button></div>
+      <div id="subModalBody" class="p-4 overflow-y-auto text-xs space-y-3"></div>
+    </div>
+  </div>
 
   <!-- Scanner -->
   <div id="scannerModal" class="no-print fixed inset-0 bg-black/80 z-[120] hidden items-center justify-center p-4">
@@ -598,6 +604,103 @@
         if (pref.autoDriveBackup && googleAccessToken) backupToGoogleDrive(false);
         if (pref.autoPcBackup && pcFileHandle) backupToPcFile(false);
       }, 2500);
+    }
+
+    
+    // ===== MULTI-SERIAL SUPPORT =====
+    function parseSerialList(raw) {
+      return [...new Set(
+        String(raw || '')
+          .split(/[\n,;]+/)
+          .map(s => s.trim())
+          .filter(Boolean)
+      )];
+    }
+    function formatSerialDisplay(itemOrSerial) {
+      if (itemOrSerial && typeof itemOrSerial === 'object') {
+        const arr = Array.isArray(itemOrSerial.serials) && itemOrSerial.serials.length
+          ? parseSerialList(itemOrSerial.serials.join('\n'))
+          : parseSerialList(itemOrSerial.serial);
+        return arr;
+      }
+      return parseSerialList(itemOrSerial);
+    }
+    function openMultiSerialModal(target, idx = null) {
+      let currentText = '';
+      let title = 'Add Multiple Serial Numbers';
+      if (target === 'manual') {
+        currentText = document.getElementById('manSerial')?.value || '';
+        title = 'Manual Item — Multiple Serial Numbers';
+      } else if (target === 'draft' && idx !== null && draftItems[idx]) {
+        currentText = formatSerialDisplay(draftItems[idx]).join('\n');
+        title = `${draftItems[idx].name} — Serial Numbers`;
+      } else if (target === 'product') {
+        currentText = document.getElementById('pSerials')?.value || '';
+        title = 'Product — Multiple Serial Numbers';
+      }
+      const list = parseSerialList(currentText);
+      showSubModal(title, `
+        <div class="space-y-2.5 text-xs">
+          <div class="bg-blue-50 border border-blue-200 rounded-lg p-2.5 text-blue-900">
+            Har line mein ek serial number daalein (ya comma/scan se add karein). Duplicates automatic remove ho jaayenge.
+          </div>
+          <div class="flex flex-wrap gap-2 items-center justify-between">
+            <span id="msCountBadge" class="px-2.5 py-1 rounded-full bg-indigo-100 text-indigo-800 font-bold">${list.length} Serial(s) detected</span>
+            <div class="flex gap-2">
+              <button type="button" onclick="openCameraScanner('multi-serial')" class="bg-indigo-600 text-white px-3 py-1.5 rounded-lg font-semibold"><i class="fa-solid fa-barcode mr-1"></i> Scan Serial</button>
+              <button type="button" onclick="dedupeMultiSerialTextarea()" class="bg-slate-700 text-white px-3 py-1.5 rounded-lg font-semibold">Remove Duplicates</button>
+            </div>
+          </div>
+          <textarea id="msTextarea" rows="7" oninput="updateMultiSerialCount()" placeholder="SN-001&#10;SN-002&#10;SN-003" class="w-full border rounded-lg p-2.5 font-mono text-xs">${esc(list.join('\n'))}</textarea>
+          <label class="flex items-center gap-2 bg-amber-50 border border-amber-200 rounded-lg p-2 cursor-pointer">
+            <input type="checkbox" id="msSyncQty" checked />
+            <span><b>Auto-sync Qty:</b> Item ki quantity ko serial count ke barabar set karein</span>
+          </label>
+          <div class="flex justify-end gap-2 pt-1">
+            <button type="button" onclick="closeSubModal()" class="border px-4 py-2 rounded-lg">Cancel</button>
+            <button type="button" onclick="applyMultiSerialModal('${target}', ${idx === null ? 'null' : idx})" class="bg-blue-600 text-white px-4 py-2 rounded-lg font-semibold">Save Serials</button>
+          </div>
+        </div>
+      `);
+      window._multiSerialTarget = { target, idx };
+    }
+    function updateMultiSerialCount() {
+      const list = parseSerialList(document.getElementById('msTextarea')?.value || '');
+      const badge = document.getElementById('msCountBadge');
+      if (badge) badge.textContent = `${list.length} Serial(s) detected`;
+    }
+    function dedupeMultiSerialTextarea() {
+      const ta = document.getElementById('msTextarea');
+      if (!ta) return;
+      ta.value = parseSerialList(ta.value).join('\n');
+      updateMultiSerialCount();
+    }
+    function applyMultiSerialModal(target, idx) {
+      const list = parseSerialList(document.getElementById('msTextarea')?.value || '');
+      const syncQty = !!document.getElementById('msSyncQty')?.checked;
+      if (target === 'manual') {
+        const inp = document.getElementById('manSerial');
+        if (inp) inp.value = list.join(', ');
+        if (syncQty && list.length > 0) {
+          const qInp = document.getElementById('manQty');
+          if (qInp) qInp.value = list.length;
+        }
+        closeSubModal();
+      } else if (target === 'draft' && idx !== null && draftItems[idx]) {
+        draftItems[idx].serials = list;
+        draftItems[idx].serial = list.join(', ');
+        if (syncQty && list.length > 0) draftItems[idx].qty = list.length;
+        closeSubModal();
+        renderDraftItems();
+      } else if (target === 'product') {
+        const ta = document.getElementById('pSerials');
+        if (ta) ta.value = list.join('\n');
+        if (syncQty && list.length > 0) {
+          const stInp = document.getElementById('pStock');
+          if (stInp) stInp.value = list.length;
+        }
+        closeSubModal();
+      }
     }
 
     // ===== AUTH & WIZARD =====
@@ -1122,10 +1225,10 @@
         if (it.id == null && m > 0) it.id = p.id;
         p.stock = Math.max(0, (Number(p.stock)||0) + m*(Number(it.qty)||0));
         p.updatedAt = Date.now();
-        const sn = String(it.serial||'').trim();
-        if (sn) {
+        const snList = formatSerialDisplay(it);
+        if (snList.length) {
           const serials = new Set(Array.isArray(p.serials) ? p.serials : []);
-          if (m > 0) serials.add(sn); else serials.delete(sn);
+          snList.forEach(sn => { if (m > 0) serials.add(sn); else serials.delete(sn); });
           p.serials = [...serials];
         }
       });
@@ -1404,7 +1507,7 @@
         const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=100x100&data=${encodeURIComponent(upiStr)}`;
         upiQrHtml = `<div class="text-center shrink-0"><img src="${qrUrl}" alt="UPI QR" class="w-20 h-20 border p-0.5 rounded bg-white mx-auto" /><div class="text-[9px] text-slate-500 mt-0.5">Pay ${fmt(doc.total)}</div></div>`;
       }
-      return `<div class="invoice-sheet inv-fmt-${esc(invFmt)} bg-white text-slate-900 p-4 sm:p-6 rounded-xl border max-w-4xl mx-auto text-xs"><div class="flex flex-col sm:flex-row justify-between gap-3 pb-3 border-b-[3px] border-[#0b4f8a]"><div><div class="text-xl font-extrabold">${esc(comp)}</div><div><b>Ph:</b> ${esc(db.settings.phone)} | <b>GSTIN:</b> ${esc(db.settings.gstin)}</div><div class="text-slate-600">${esc(db.settings.address)}</div>${doc.eInvoice?`<div class="mt-1 text-[10px] font-mono bg-emerald-50 border px-2 py-1 rounded"><b>IRN:</b> ${esc(doc.eInvoice.irn)}</div>`:''}</div><div class="flex gap-3 items-start sm:text-right"><div class="space-y-0.5"><div class="text-lg font-extrabold text-[#165b96]">${head}</div><div>Doc#: <b>${esc(doc.docNo)}</b></div>${doc.refDocNo ? `<div>Original Ref: <b>${esc(doc.refDocNo)}</b></div>` : ""}${doc.eWayBill?`<div><span class="bg-indigo-50 text-indigo-800 px-2 py-0.5 rounded font-bold">EWB: ${esc(doc.eWayBill.ewbNo)}</span></div>`:''}<div>Date: ${doc.date} | Due: ${doc.dueDate || doc.date}</div>${doc.type === 'Quotation' ? '' : `<div>Payment: <b>${esc(doc.paymentType || 'Cash')}</b> (${esc(doc.status || 'Pending')})</div>`}</div>${doc.eInvoice&&qrId?`<div id="${qrId}" class="border p-1 bg-white shrink-0"></div>`:''}</div></div><div class="grid sm:grid-cols-2 gap-3 my-3"><div class="border rounded-lg p-3"><div class="text-[11px] font-bold text-[#165b96] border-b pb-1 mb-1">BILL TO</div><div class="font-bold text-sm">${esc(doc.party)}</div><div>${esc(doc.address)}</div><div>Ph: ${esc(doc.mobile)} ${doc.gstin?`| GSTIN: <b>${esc(doc.gstin)}</b>`:''}</div></div><div class="border rounded-lg p-3"><div class="text-[11px] font-bold text-[#165b96] border-b pb-1 mb-1">SHIP TO</div><div class="font-bold text-sm">${esc(doc.shipToName||doc.party)}</div><div>${esc(doc.shipToAddress||doc.address)}</div><div>Supply: <b>${isInter?'Inter-State (IGST)':'Intra-State (CGST+SGST)'}</b></div></div></div><table class="w-full text-left border-collapse"><thead><tr class="border-b-2 text-[11px] uppercase"><th class="py-2 px-1">#</th><th class="py-2 px-1">Item</th><th class="py-2 px-1">HSN</th><th class="py-2 px-1">Rate</th><th class="py-2 px-1">Qty</th><th class="py-2 px-1">GST</th><th class="py-2 px-1 text-right">Amount</th></tr></thead><tbody class="divide-y">${(doc.items||[]).map((it,i)=>`<tr><td class="py-2 px-1">${i+1}</td><td class="py-2 px-1"><b>${esc(it.name)}</b>${it.serial?`<div class="text-[10px] font-mono">S/N: ${esc(it.serial)}</div>`:""}</td><td class="py-2 px-1">${esc(it.hsn)}</td><td class="py-2 px-1">${fmt(it.price)}</td><td class="py-2 px-1">${it.qty}</td><td class="py-2 px-1">${it.gst}%</td><td class="py-2 px-1 text-right">${fmt(it.qty*it.price)}</td></tr>`).join('')}</tbody></table><div class="border-t pt-3 mt-2 flex flex-col items-end space-y-1"><div>Taxable: <b>${fmt(doc.taxable)}</b></div>${isInter?`<div>IGST: <b>${fmt(igst)}</b></div>`:`<div>CGST: <b>${fmt(cgst)}</b> | SGST: <b>${fmt(sgst)}</b></div>`}<div class="text-base font-extrabold text-[#165b96]">Total: ${fmt(doc.total)}</div></div><div class="border-t border-dashed mt-4 pt-3 flex flex-wrap justify-between items-end gap-3"><div class="text-[11px] text-slate-600 max-w-xs"><b>Terms:</b><br/>${terms.map(esc).join('<br/>')}</div>${upiQrHtml}<div class="text-right"><div class="font-semibold mb-1">For ${esc(comp)}</div>${sigHtml}<div class="border-t border-slate-600 px-4 pt-1 text-[11px]">Authorized Signatory</div></div></div></div>`;
+      return `<div class="invoice-sheet inv-fmt-${esc(invFmt)} bg-white text-slate-900 p-4 sm:p-6 rounded-xl border max-w-4xl mx-auto text-xs"><div class="flex flex-col sm:flex-row justify-between gap-3 pb-3 border-b-[3px] border-[#0b4f8a]"><div><div class="text-xl font-extrabold">${esc(comp)}</div><div><b>Ph:</b> ${esc(db.settings.phone)} | <b>GSTIN:</b> ${esc(db.settings.gstin)}</div><div class="text-slate-600">${esc(db.settings.address)}</div>${doc.eInvoice?`<div class="mt-1 text-[10px] font-mono bg-emerald-50 border px-2 py-1 rounded"><b>IRN:</b> ${esc(doc.eInvoice.irn)}</div>`:''}</div><div class="flex gap-3 items-start sm:text-right"><div class="space-y-0.5"><div class="text-lg font-extrabold text-[#165b96]">${head}</div><div>Doc#: <b>${esc(doc.docNo)}</b></div>${doc.refDocNo ? `<div>Original Ref: <b>${esc(doc.refDocNo)}</b></div>` : ""}${doc.eWayBill?`<div><span class="bg-indigo-50 text-indigo-800 px-2 py-0.5 rounded font-bold">EWB: ${esc(doc.eWayBill.ewbNo)}</span></div>`:''}<div>Date: ${doc.date} | Due: ${doc.dueDate || doc.date}</div>${doc.type === 'Quotation' ? '' : `<div>Payment: <b>${esc(doc.paymentType || 'Cash')}</b> (${esc(doc.status || 'Pending')})</div>`}</div>${doc.eInvoice&&qrId?`<div id="${qrId}" class="border p-1 bg-white shrink-0"></div>`:''}</div></div><div class="grid sm:grid-cols-2 gap-3 my-3"><div class="border rounded-lg p-3"><div class="text-[11px] font-bold text-[#165b96] border-b pb-1 mb-1">BILL TO</div><div class="font-bold text-sm">${esc(doc.party)}</div><div>${esc(doc.address)}</div><div>Ph: ${esc(doc.mobile)} ${doc.gstin?`| GSTIN: <b>${esc(doc.gstin)}</b>`:''}</div></div><div class="border rounded-lg p-3"><div class="text-[11px] font-bold text-[#165b96] border-b pb-1 mb-1">SHIP TO</div><div class="font-bold text-sm">${esc(doc.shipToName||doc.party)}</div><div>${esc(doc.shipToAddress||doc.address)}</div><div>Supply: <b>${isInter?'Inter-State (IGST)':'Intra-State (CGST+SGST)'}</b></div></div></div><table class="w-full text-left border-collapse"><thead><tr class="border-b-2 text-[11px] uppercase"><th class="py-2 px-1">#</th><th class="py-2 px-1">Item</th><th class="py-2 px-1">HSN</th><th class="py-2 px-1">Rate</th><th class="py-2 px-1">Qty</th><th class="py-2 px-1">GST</th><th class="py-2 px-1 text-right">Amount</th></tr></thead><tbody class="divide-y">${(doc.items||[]).map((it,i)=>`<tr><td class="py-2 px-1">${i+1}</td><td class="py-2 px-1"><b>${esc(it.name)}</b>${formatSerialDisplay(it).length?`<div class="text-[10px] font-mono">S/N (${formatSerialDisplay(it).length}): ${esc(formatSerialDisplay(it).join(', '))}</div>`:""}</td><td class="py-2 px-1">${esc(it.hsn)}</td><td class="py-2 px-1">${fmt(it.price)}</td><td class="py-2 px-1">${it.qty}</td><td class="py-2 px-1">${it.gst}%</td><td class="py-2 px-1 text-right">${fmt(it.qty*it.price)}</td></tr>`).join('')}</tbody></table><div class="border-t pt-3 mt-2 flex flex-col items-end space-y-1"><div>Taxable: <b>${fmt(doc.taxable)}</b></div>${isInter?`<div>IGST: <b>${fmt(igst)}</b></div>`:`<div>CGST: <b>${fmt(cgst)}</b> | SGST: <b>${fmt(sgst)}</b></div>`}<div class="text-base font-extrabold text-[#165b96]">Total: ${fmt(doc.total)}</div></div><div class="border-t border-dashed mt-4 pt-3 flex flex-wrap justify-between items-end gap-3"><div class="text-[11px] text-slate-600 max-w-xs"><b>Terms:</b><br/>${terms.map(esc).join('<br/>')}</div>${upiQrHtml}<div class="text-right"><div class="font-semibold mb-1">For ${esc(comp)}</div>${sigHtml}<div class="border-t border-slate-600 px-4 pt-1 text-[11px]">Authorized Signatory</div></div></div></div>`;
     }
     function renderQrInto(elId, doc) { const el = document.getElementById(elId); if (!el || !doc.eInvoice || typeof QRCode === 'undefined') return; el.innerHTML = ''; new QRCode(el, { text: JSON.stringify({ Seller: db.settings.gstin, Buyer: doc.gstin || 'URP', Doc: doc.docNo, Val: doc.total, Irn: doc.eInvoice.irn }), width: 72, height: 72 }); }
     function openDocDetail(mode, id) {
@@ -1664,7 +1767,7 @@
           ${(!isSale || ['Quotation', 'Delivery'].includes(existing ? existing.type : defaultType)) ? `
             <div class="grid grid-cols-2 sm:grid-cols-6 gap-1.5 bg-amber-50/70 border border-amber-200 rounded-lg p-2">
               <input id="manName" placeholder="Manual purchase item *" class="col-span-2 border rounded px-2 py-1 bg-white" />
-              <input id="manSerial" placeholder="Serial No" class="border rounded px-2 py-1 bg-white font-mono" />
+              <div class="flex gap-1"><input id="manSerial" placeholder="Serial No(s)" class="w-full border rounded px-2 py-1 bg-white font-mono" /><button type="button" onclick="openMultiSerialModal('manual')" title="Add multiple serial numbers" class="bg-slate-700 text-white px-2 rounded text-[11px] shrink-0">+Multi</button></div>
               <input id="manHsn" value="8471" placeholder="HSN" class="border rounded px-2 py-1 bg-white" />
               <input id="manQty" type="number" min="1" value="1" placeholder="Qty" class="border rounded px-2 py-1 bg-white" />
               <input id="manPrice" type="number" min="0" value="0" placeholder="Rate" class="border rounded px-2 py-1 bg-white" />
@@ -1712,12 +1815,14 @@
         return alert('Audit Policy: Sale document mein manual item entry locked hai.');
       }
       if (!attempted) return alert('Manual purchase item name required.');
-      const serial = (document.getElementById('manSerial')?.value || '').trim();
+      const serialList = parseSerialList(document.getElementById('manSerial')?.value || '');
+      const serial = serialList.join(', ');
       const hsn = (document.getElementById('manHsn')?.value || '8471').trim();
-      const qty = Math.max(1, Number(document.getElementById('manQty')?.value) || 1);
+      const rawQty = Math.max(1, Number(document.getElementById('manQty')?.value) || 1);
+      const qty = serialList.length > 1 ? serialList.length : rawQty;
       const price = Math.max(0, Number(document.getElementById('manPrice')?.value) || 0);
       const gst = Math.max(0, Number(document.getElementById('manGst')?.value) || 0);
-      draftItems.push({ id: null, manual: true, name: attempted, serial, hsn, qty, price, gst });
+      draftItems.push({ id: null, manual: true, name: attempted, serial, serials: serialList, hsn, qty, price, gst });
       document.getElementById('manName').value = '';
       if (document.getElementById('manSerial')) document.getElementById('manSerial').value = '';
       renderDraftItems();
@@ -1734,7 +1839,7 @@
           <div class="min-w-0 flex-1">
             <div class="font-semibold truncate">${esc(it.name)} <span class="text-[10px] text-slate-400">(${esc(it.hsn || '8471')}, GST ${it.gst || 0}%)</span></div>
             <div class="flex flex-wrap items-center gap-2 mt-1 text-[11px]">
-              <label>S/N: <input value="${esc(it.serial || '')}" onchange="draftItems[${idx}].serial=this.value" class="border rounded px-1.5 py-0.5 w-28 font-mono" /></label>
+              <label class="flex items-center gap-1">S/N: <input value="${esc(formatSerialDisplay(it).join(', '))}" onchange="const arr=parseSerialList(this.value);draftItems[${idx}].serials=arr;draftItems[${idx}].serial=arr.join(', ');if(arr.length>1){draftItems[${idx}].qty=arr.length;renderDraftItems();}" class="border rounded px-1.5 py-0.5 w-36 font-mono" /><button type="button" onclick="openMultiSerialModal('draft',${idx})" class="bg-slate-700 text-white px-1.5 py-0.5 rounded text-[10px]">Multi (${formatSerialDisplay(it).length})</button></label>
               <label>Qty: <input type="number" min="1" value="${it.qty}" onchange="draftItems[${idx}].qty=Math.max(1,Number(this.value)||1);renderDraftItems()" class="border rounded px-1.5 py-0.5 w-16" /></label>
               <label>Rate: <input type="number" min="0" value="${it.price}" onchange="draftItems[${idx}].price=Math.max(0,Number(this.value)||0);renderDraftItems()" class="border rounded px-1.5 py-0.5 w-20" /></label>
             </div>
@@ -1786,7 +1891,7 @@
         }
       }
       const prefMap = mode === 'sale' ? { 'Invoice': db.settings.prefix || 'INV-', 'Quotation': 'QTN-', 'Sales Order': 'SO-', 'Delivery': 'DEL-', 'Credit Note': 'CN-', 'Debit Note': 'DN-', 'Sales Return': 'SR-' } : { 'Purchase Bill': 'PB-2026-', 'Purchase Order': 'PO-2026-', 'Purchase Return': 'PR-2026-' };
-      const doc = { id: Date.now(), updatedAt: Date.now(), docNo: nextDocNo(list, prefMap[type] || 'DOC-'), type, date, dueDate, status, paymentType, refDocNo: linkedTypes.has(type) ? refDocNo : null, party, mobile, email: partyObj?.email || '', gstin: partyGstin, po, serial: draftItems[0]?.serial || '-', address, shipToName: party, shipToAddress, shipToPhone: mobile, items: JSON.parse(JSON.stringify(draftItems)), taxable, gstAmt, cgst, sgst, igst, supplyScope, total: taxable + gstAmt, eInvoice: null, eWayBill: null };
+      const doc = { id: Date.now(), updatedAt: Date.now(), docNo: nextDocNo(list, prefMap[type] || 'DOC-'), type, date, dueDate, status, paymentType, refDocNo: linkedTypes.has(type) ? refDocNo : null, party, mobile, email: partyObj?.email || '', gstin: partyGstin, po, serial: draftItems.flatMap(i => formatSerialDisplay(i)).join(', ') || '-', address, shipToName: party, shipToAddress, shipToPhone: mobile, items: JSON.parse(JSON.stringify(draftItems)), taxable, gstAmt, cgst, sgst, igst, supplyScope, total: taxable + gstAmt, eInvoice: null, eWayBill: null };
       list.unshift(doc); applyStockDelta(mode, type, doc.items, false); syncAccountingForDoc(mode, doc);
       saveDB(`Created ${type} ${doc.docNo} (${fmt(doc.total)}, ${paymentType})`, 'CREATE', mode === 'sale' ? 'Sales' : 'Purchase', doc.docNo); openDocDetail(mode, doc.id);
     }
@@ -2838,7 +2943,21 @@
       }
       if (activeScanTarget === 'manual-serial') {
         const field = document.getElementById('manSerial');
-        if (field) field.value = code;
+        if (field) {
+          const arr = parseSerialList(field.value);
+          if (!arr.includes(code)) arr.push(code);
+          field.value = arr.join(', ');
+        }
+        return;
+      }
+      if (activeScanTarget === 'multi-serial') {
+        const ta = document.getElementById('msTextarea');
+        if (ta) {
+          const arr = parseSerialList(ta.value);
+          if (!arr.includes(code)) arr.push(code);
+          ta.value = arr.join('\n');
+          updateMultiSerialCount();
+        }
         return;
       }
       const product = db.products.find(x => String(x.sku||'').toLowerCase()===code.toLowerCase() || (x.serials||[]).includes(code));
@@ -2867,6 +2986,8 @@
 
     function showModal(title, html) { document.getElementById('modalTitle').textContent = title; document.getElementById('modalBody').innerHTML = html; document.getElementById('modalOverlay').classList.remove('hidden'); document.getElementById('modalOverlay').classList.add('flex'); }
     function closeModal() { editingDocId = null; document.getElementById('modalOverlay').classList.add('hidden'); document.getElementById('modalOverlay').classList.remove('flex'); }
+    function showSubModal(title, html) { document.getElementById('subModalTitle').textContent = title; document.getElementById('subModalBody').innerHTML = html; document.getElementById('subModalOverlay').classList.remove('hidden'); document.getElementById('subModalOverlay').classList.add('flex'); }
+    function closeSubModal() { document.getElementById('subModalOverlay').classList.add('hidden'); document.getElementById('subModalOverlay').classList.remove('flex'); }
 
     checkLoginState();
   </script>
